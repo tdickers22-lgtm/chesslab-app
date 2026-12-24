@@ -32,7 +32,7 @@ export default function Train() {
   const pages = hubPages('train');
   const one = (to: string, name: string, note: string) => {
     const s = rowSection(to);
-    return <Row key={to} to={to} name={name} note={waiting[to] ? `${note}. ${waiting[to]}` : note} count={s && all && (Array.isArray(s) ? s.map((x) => `${x.label} ${ratingText(all.get(x.id))}`).join(', ') : <RatingNumber id={s as string} />)} />;
+    return <Row key={to} to={to} name={name} note={waiting[to] ? `${note}. ${waiting[to]}` : note} count={s && all && (Array.isArray(s) ? (s.some((x) => all.get(x.id)?.n) ? s : []).map((x) => `${x.label} ${ratingText(all.get(x.id))}`).join(', ') || ratingText(undefined) : <RatingNumber id={s as string} />)} />;
   };
   const row = (r: RouteEntry) => one(r.path, r.label, r.description), place = (p: Place) => one(p.to, p.label, p.hint);
   const places = (g: Place['group']) => PLACES.filter((p) => p.group === g).map(place);

@@ -40,7 +40,7 @@ export default function DeckSheet({ deck, onClose, onChange }: { deck: DeckStatu
         </>
       ) : (
         <>
-          <p>Every mistake of every game had a card, more than anyone can finish. Now you are asked the newest ones where there is something to find. The other {nr(deck.parked)} are parked. Nothing is deleted, and what you have answered before stays.</p>
+          <p>A card for every mistake of every game is more than anyone can finish. So you are asked the newest ones where there is something to find. The other {nr(deck.parked)} are parked. Nothing is deleted, and what you have answered before stays.</p>
           <h3>Why they are parked</h3>
           <ul className="pz-why">{why(deck).filter(([k]) => deck.why[k]).map(([k, text]) => <li key={k}><b>{nr(deck.why[k]!)}</b> {text}</li>)}</ul>
           <div className="ui-row">

@@ -14,6 +14,7 @@ import { Page, usePageBar } from '../../ui/Page';
 import Spinner from '../../ui/Spinner';
 import { cardTask, type Card } from './cardTask';
 import DeckSheet from './DeckSheet';
+import { currentPlayer } from '../../lib/player';
 import './puzzles.css';
 
 interface Dose { cap: number; done: number; remainingToday: number; backlog: number; newCap: number; newToday: number }
@@ -52,7 +53,7 @@ export default function Mistakes() {
     setQ(null); setError(null); setIdx(0); setTally({ right: 0, not: 0 });
 
     api<Queue>(url, { signal: AbortSignal.timeout(20_000) })
-      .then((r) => { if (mine === run.current) { setQ({ ...r, cards: r.cards.filter((c) => !had.current.has(c.id)) }); if (r.deck && !r.deck.told && r.deck.parked > 0 && !r.deck.undone) setSheet(true); } })
+      .then((r) => { if (mine === run.current) { setQ({ ...r, cards: r.cards.filter((c) => !had.current.has(c.id)) }); if (r.deck && !currentPlayer()?.app && !r.deck.told && r.deck.parked > 0 && !r.deck.undone) setSheet(true); } })
       .catch((e) => { if (mine === run.current) setError(errText(e)); });
   }, [url, t]);
   useEffect(() => { load(); return () => { run.current++; }; }, [load]);

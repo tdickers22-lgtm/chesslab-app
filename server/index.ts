@@ -98,14 +98,14 @@ for (const folder of ['wasm', 'standard_fonts']) {
 const dist = path.resolve(__dirname, '../web/dist');
 const index = path.join(dist, 'index.html');
 
-app.get('/books', (_req, res) => res.sendFile(index, { headers: { 'Cache-Control': 'no-cache' } }));
+app.get('/books', (_req, res) => res.sendFile('index.html', { root: path.dirname(index), headers: { 'Cache-Control': 'no-cache' } }));
 app.use(express.static(dist, {
   setHeaders(res, file) {
     if (file === index) res.setHeader('Cache-Control', 'no-cache');
   },
 }));
 app.use(['/assets', '/books', '/pdfjs'], (_req, res) => res.sendStatus(404));
-app.get(/^\/(?!api|ws).*/, (_req, res) => res.sendFile(index, { headers: { 'Cache-Control': 'no-cache' } }));
+app.get(/^\/(?!api|ws).*/, (_req, res) => res.sendFile('index.html', { root: path.dirname(index), headers: { 'Cache-Control': 'no-cache' } }));
 
 const server = createServer(app);
 

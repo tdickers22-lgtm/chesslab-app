@@ -28,6 +28,7 @@ export const loadPlayer = async (): Promise<PlayerView> => take(await api<Player
 export const lookPlayer = (name: string): Promise<FoundPlayer> => api(`/player/look?name=${encodeURIComponent(name)}`);
 export const choosePlayer = async (name: string): Promise<PlayerView> => take(await api<PlayerView>('/player', { json: { name } }));
 
+export const currentPlayer = (): PlayerView | null => known;
 export function usePlayer(): PlayerView | null {
   const [p, set] = useState(known);
   useEffect(() => { listeners.add(set); if (known) set(known); return () => { listeners.delete(set); }; }, []);
