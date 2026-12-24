@@ -77,6 +77,7 @@ let told = false;
 function failed(why) {
   if (told || quitting) return;
   told = true;
+  if (process.env.CHESSLAB_HIDDEN) { fs.appendFileSync(LOG, `[app] ${why}\n`); app.exit(1); return; }
   dialog.showErrorBox('ChessLab could not start', `${why}\n\nStart it again. If that does not help, send the file\n${LOG}\nto the person you got ChessLab from.`);
   app.quit();
 }

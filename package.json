@@ -44,11 +44,13 @@
     "productName": "ChessLab",
     "artifactName": "ChessLab-${os}-${arch}.${ext}",
     "asar": true,
+    "electronLanguages": ["en", "en-US"],
     "npmRebuild": false,
     "files": ["desktop/main.cjs", "package.json"],
     "directories": { "output": "release", "buildResources": "desktop/build" },
     "extraResources": [
       { "from": "stage/chesslab", "to": "chesslab", "filter": ["**/*"] },
+      { "from": "stage/chesslab/node_modules", "to": "chesslab/node_modules", "filter": ["**/*"] },
       { "from": "stage/seed", "to": "seed", "filter": ["**/*"] },
       { "from": "stage/engine", "to": "engine", "filter": ["**/*"] },
       { "from": "stage/node", "to": "node", "filter": ["**/*"] },
