@@ -14,9 +14,10 @@ const view = () => ({ app: process.env.CHESSLAB_EDITION === 'app', name: playerN
 
 async function look(name: string): Promise<{ name: string; ratings: { rapid: number | null; blitz: number | null; bullet: number | null } } | null> {
   const ask = async (path: string) => {
-    const res = await fetch(`${chesscomApiBase()}/pub/player/${encodeURIComponent(name.toLowerCase())}${path}`, {
-      headers: { 'User-Agent': CLIENT_NAME, Accept: 'application/json' }, signal: AbortSignal.timeout(15_000),
+    const get = () => fetch(`${chesscomApiBase()}/pub/player/${encodeURIComponent(name.toLowerCase())}${path}`, {
+      headers: { 'User-Agent': CLIENT_NAME, Accept: 'application/json' }, signal: AbortSignal.timeout(12_000),
     });
+    const res = await get().catch(() => get());
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`chess.com answered ${res.status}`);
     return res.json() as Promise<any>;

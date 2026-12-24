@@ -207,9 +207,13 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
     plan = monthsToCheck(now);
     for (const { year, month } of plan.months) {
       const records = await get(year, month);
-      const ingested = ingestRecords(records);
-      fresh.push(...ingested);
-      noteUnseen(ingested.map((g) => g.id));
+
+      for (let i = 0; i < records.length; i += 20) {
+        const ingested = ingestRecords(records.slice(i, i + 20));
+        fresh.push(...ingested);
+        noteUnseen(ingested.map((g) => g.id));
+        if (i + 20 < records.length) await new Promise((next) => setImmediate(next));
+      }
       if (!deps.fetchMonth) monthStored(year, month);
       months.push(`${year}-${String(month).padStart(2, '0')}`);
       status.lastNewGames = fresh.length;

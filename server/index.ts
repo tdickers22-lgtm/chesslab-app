@@ -134,6 +134,7 @@ const onServerError = (err: NodeJS.ErrnoException) => {
 server.on('error', onServerError);
 wss.on('error', onServerError);
 
+server.keepAliveTimeout = 120_000;
 server.listen(PORT, HOST, () => {
   console.log(`chesslab server on http://${HOST}:${PORT}`);
 
