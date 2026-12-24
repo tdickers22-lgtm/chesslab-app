@@ -1,0 +1,403 @@
+{
+  "version": 2,
+  "minPrecisionLcb": 0.6,
+  "split": "sha256-byte0-odd",
+  "sample": 10059,
+  "measuredAt": "2026-11-16T04:39:50.675Z",
+  "enabled": {
+    "mate": true,
+    "mateIn1": true,
+    "mateIn2": true,
+    "mateIn3": true,
+    "mateIn4": true,
+    "mateIn5": true,
+    "backRankMate": false,
+    "smotheredMate": true,
+    "fork": true,
+    "pin": false,
+    "skewer": true,
+    "discoveredAttack": false,
+    "doubleCheck": true,
+    "hangingPiece": false,
+    "deflection": false,
+    "attraction": false,
+    "capturingDefender": false,
+    "interference": false,
+    "clearance": false,
+    "trappedPiece": false,
+    "xRayAttack": true,
+    "intermezzo": false,
+    "quietMove": false,
+    "sacrifice": false,
+    "exposedKing": false,
+    "advancedPawn": true,
+    "promotion": true,
+    "underPromotion": true
+  },
+  "measured": {
+    "mate": {
+      "tp": 4718,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.9997880906971816,
+      "recall": 1,
+      "lcb": 0.9988005247391041,
+      "legacy": {
+        "tp": 4718,
+        "fp": 1,
+        "fn": 0
+      }
+    },
+    "mateIn1": {
+      "tp": 1365,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.9992679355783309,
+      "recall": 1,
+      "lcb": 0.9958648010506771,
+      "legacy": {
+        "tp": 1365,
+        "fp": 1,
+        "fn": 0
+      }
+    },
+    "mateIn2": {
+      "tp": 1705,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "lcb": 0.9977519273875356,
+      "legacy": {
+        "tp": 1705,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "mateIn3": {
+      "tp": 924,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "lcb": 0.9958596381106428,
+      "legacy": {
+        "tp": 924,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "mateIn4": {
+      "tp": 457,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "lcb": 0.9916639470047842,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 457
+      }
+    },
+    "mateIn5": {
+      "tp": 199,
+      "fp": 0,
+      "fn": 68,
+      "precision": 1,
+      "recall": 0.7453183520599251,
+      "lcb": 0.9810610841168677,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 267
+      }
+    },
+    "backRankMate": {
+      "tp": 309,
+      "fp": 633,
+      "fn": 3,
+      "precision": 0.32802547770700635,
+      "recall": 0.9903846153846154,
+      "lcb": 0.29879474650990817,
+      "legacy": {
+        "tp": 309,
+        "fp": 0,
+        "fn": 3
+      }
+    },
+    "smotheredMate": {
+      "tp": 151,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "lcb": 0.9751901297842438,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 151
+      }
+    },
+    "fork": {
+      "tp": 496,
+      "fp": 189,
+      "fn": 374,
+      "precision": 0.724087591240876,
+      "recall": 0.5701149425287356,
+      "lcb": 0.689435165572962,
+      "legacy": {
+        "tp": 784,
+        "fp": 2656,
+        "fn": 86
+      }
+    },
+    "pin": {
+      "tp": 253,
+      "fp": 1543,
+      "fn": 324,
+      "precision": 0.1408685968819599,
+      "recall": 0.43847487001733104,
+      "lcb": 0.12554464356167394,
+      "legacy": {
+        "tp": 197,
+        "fp": 1320,
+        "fn": 380
+      }
+    },
+    "skewer": {
+      "tp": 258,
+      "fp": 118,
+      "fn": 15,
+      "precision": 0.6861702127659575,
+      "recall": 0.945054945054945,
+      "lcb": 0.6375815244205164,
+      "legacy": {
+        "tp": 248,
+        "fp": 2070,
+        "fn": 25
+      }
+    },
+    "discoveredAttack": {
+      "tp": 491,
+      "fp": 327,
+      "fn": 152,
+      "precision": 0.6002444987775061,
+      "recall": 0.7636080870917574,
+      "lcb": 0.5662820090313305,
+      "legacy": {
+        "tp": 422,
+        "fp": 408,
+        "fn": 221
+      }
+    },
+    "doubleCheck": {
+      "tp": 280,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "lcb": 0.9864656907232767,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 280
+      }
+    },
+    "hangingPiece": {
+      "tp": 282,
+      "fp": 363,
+      "fn": 49,
+      "precision": 0.4372093023255814,
+      "recall": 0.851963746223565,
+      "lcb": 0.39941077576617645,
+      "legacy": {
+        "tp": 330,
+        "fp": 215,
+        "fn": 1
+      }
+    },
+    "deflection": {
+      "tp": 382,
+      "fp": 860,
+      "fn": 131,
+      "precision": 0.3075684380032206,
+      "recall": 0.7446393762183235,
+      "lcb": 0.282528753608708,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 513
+      }
+    },
+    "attraction": {
+      "tp": 608,
+      "fp": 1166,
+      "fn": 115,
+      "precision": 0.342728297632469,
+      "recall": 0.8409405255878285,
+      "lcb": 0.3210029016052578,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 723
+      }
+    },
+    "capturingDefender": {
+      "tp": 161,
+      "fp": 218,
+      "fn": 20,
+      "precision": 0.42480211081794195,
+      "recall": 0.8895027624309392,
+      "lcb": 0.37603459616042223,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 181
+      }
+    },
+    "interference": {
+      "tp": 54,
+      "fp": 27,
+      "fn": 173,
+      "precision": 0.6666666666666666,
+      "recall": 0.23788546255506607,
+      "lcb": 0.5585263111530068,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 227
+      }
+    },
+    "clearance": {
+      "tp": 146,
+      "fp": 1220,
+      "fn": 159,
+      "precision": 0.10688140556368961,
+      "recall": 0.4786885245901639,
+      "lcb": 0.09158514234242987,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 305
+      }
+    },
+    "trappedPiece": {
+      "tp": 214,
+      "fp": 1311,
+      "fn": 0,
+      "precision": 0.14032786885245901,
+      "recall": 1,
+      "lcb": 0.12379761568522811,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 214
+      }
+    },
+    "xRayAttack": {
+      "tp": 226,
+      "fp": 9,
+      "fn": 15,
+      "precision": 0.9617021276595744,
+      "recall": 0.9377593360995851,
+      "lcb": 0.9288289488928905,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 241
+      }
+    },
+    "intermezzo": {
+      "tp": 177,
+      "fp": 239,
+      "fn": 44,
+      "precision": 0.4254807692307692,
+      "recall": 0.8009049773755657,
+      "lcb": 0.3788637636108098,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 221
+      }
+    },
+    "quietMove": {
+      "tp": 203,
+      "fp": 383,
+      "fn": 349,
+      "precision": 0.3464163822525597,
+      "recall": 0.3677536231884058,
+      "lcb": 0.309003023252406,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 552
+      }
+    },
+    "sacrifice": {
+      "tp": 1479,
+      "fp": 1256,
+      "fn": 178,
+      "precision": 0.5407678244972578,
+      "recall": 0.8925769462884732,
+      "lcb": 0.5220470072419916,
+      "legacy": {
+        "tp": 1232,
+        "fp": 942,
+        "fn": 425
+      }
+    },
+    "exposedKing": {
+      "tp": 312,
+      "fp": 1226,
+      "fn": 300,
+      "precision": 0.20286085825747724,
+      "recall": 0.5098039215686274,
+      "lcb": 0.18351500892573533,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 612
+      }
+    },
+    "advancedPawn": {
+      "tp": 690,
+      "fp": 2,
+      "fn": 284,
+      "precision": 0.9971098265895953,
+      "recall": 0.7084188911704312,
+      "lcb": 0.9895236999441618,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 974
+      }
+    },
+    "promotion": {
+      "tp": 549,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.9981818181818182,
+      "recall": 1,
+      "lcb": 0.9897735975537277,
+      "legacy": {
+        "tp": 549,
+        "fp": 1,
+        "fn": 0
+      }
+    },
+    "underPromotion": {
+      "tp": 202,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "lcb": 0.9813371058134022,
+      "legacy": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 202
+      }
+    }
+  }
+}

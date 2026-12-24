@@ -1,0 +1,34 @@
+# ChessLab
+
+Chess training built from your own chess.com games. It finds the mistakes that cost you points and turns them into training.
+
+## Download
+
+| Your computer | File |
+|---|---|
+| Mac with an M1 chip or newer | [ChessLab for Mac](https://github.com/tdickers22-lgtm/chesslab-app/releases/latest/download/ChessLab-mac-arm64.dmg) |
+| Older Mac with an Intel chip | [ChessLab for Intel Macs](https://github.com/tdickers22-lgtm/chesslab-app/releases/latest/download/ChessLab-mac-x64.dmg) |
+| Windows 10 or 11 | [ChessLab for Windows](https://github.com/tdickers22-lgtm/chesslab-app/releases/latest/download/ChessLab-win-x64.exe) |
+
+**Mac:** open the file and drag ChessLab to Applications. Not sure which Mac you have? Apple menu, About This Mac. If it says Chip, take the first one.
+
+**Windows:** open the file. If a blue window says "Windows protected your PC", click More info, then Run anyway. The app is new and not signed, so Windows does not know it yet.
+
+Then type your chess.com name. There is no password and no account.
+
+## What is in it
+
+- Every rated game you played, analysed on your own computer with Stockfish 18
+- Your own mistakes as puzzles that come back until they stick
+- More than 500,000 Lichess puzzles by theme, Rush, calculation, blindfold and board vision
+- A rating for every kind of training
+- Endgames, openings, lessons and free classic books
+- Play against the engine, and an analysis board one click away
+
+Everything stays on your computer. ChessLab asks chess.com for your public games and Lichess for some endgame answers, nothing else.
+
+**Coach (optional):** if you have Claude Code or Codex installed and signed in, ChessLab can explain your moves in words. Without it you get Stockfish cards.
+
+## Build it yourself
+
+Node 24. `npm ci`, `npm run web`, `npm run stage`, `npm start`.

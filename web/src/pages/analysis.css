@@ -1,0 +1,9 @@
+
+.analysis-verdict { font-weight: 600; display: flex; align-items: center; gap: var(--sp-2); }
+.analysis-verdict .mm, .rv-verdict-text .mm { width: 26px; height: 26px; }
+.ab .movelist { max-height: 320px; }
+.ab .elines { min-height: 100px; }
+.fen-form { flex-wrap: nowrap; }
+.fen-form input { min-width: 0; }
+.fen-current { user-select: text; -webkit-user-select: text; color: var(--text-2); word-break: break-all; margin: var(--sp-2) 0; }
+.analysis-coach { max-height: 460px; margin-bottom: var(--sp-3); }

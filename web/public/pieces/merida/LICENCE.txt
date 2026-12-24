@@ -1,0 +1,8 @@
+merida chess pieces
+Author: Armando Hernandez Marroquin
+Files: the twelve .svg files in this folder.
+Source: https://github.com/lichess-org/lila, folder public/piece/merida, commit d9565095ec5053cae2eecca9d890ee7667318e81.
+The licence below is the one lila's COPYING.md names at that commit.
+Unchanged.
+
+Licence: GPL-2.0-or-later. Full text: ../GPL-2.0.txt

@@ -1,0 +1,7 @@
+
+.rush-clock { font-size: var(--t-number); line-height: var(--lh-number); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rush-clock.low { color: var(--wrong); }
+.rush-rule { margin-top: var(--sp-3); }
+.rush-board { width: 100%; height: 100%; }
+.rush-board.flash-good { outline: 3px solid var(--right); }
+.rush-board.flash-bad { outline: 3px solid var(--wrong); }

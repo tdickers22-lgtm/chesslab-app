@@ -1,0 +1,13 @@
+
+.tr-head { min-height: var(--ctl-h); }
+.tr-coach { margin-top: var(--sp-3); }
+
+.tr-diagram, .tr-over { position: absolute; inset: 0; }
+.tr-over cg-board { background: none !important; }
+.tr-entry { margin: 0 var(--sp-1) var(--sp-3); }
+.tr-entry .ui-row { margin-bottom: var(--sp-1); }
+.tr-entry input { flex: 1; min-width: 0; }
+.tr-line { font-variant-numeric: tabular-nums; }
+
+.tr-keep { display: contents; }
+.tr-keep[hidden] { display: none; }

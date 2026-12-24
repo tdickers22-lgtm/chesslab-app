@@ -1,0 +1,85 @@
+
+
+.vboard { width: 100%; height: 100%; overflow: hidden; user-select: none; }
+
+.vboard.cg-wrap { position: relative; box-sizing: border-box; display: block; }
+.vgrid { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 100%; height: 100%; }
+.vsq { position: relative; touch-action: manipulation; }
+.vsq.vlight { background: var(--sq-light); }
+.vsq.vdark { background: var(--sq-dark); }
+.vsq.clickable { cursor: pointer; }
+@media (hover: hover) { .vsq.clickable:hover::before { content: ''; position: absolute; inset: 0; background: var(--sq-dot); pointer-events: none; } }
+.vboard .vsq piece {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; background-size: cover; pointer-events: none; z-index: 2;
+}
+.vboard .vsq piece.vghost { opacity: 0.45; }
+.vcoord { position: absolute; font-size: var(--t-coord); line-height: 13px; font-weight: 600; pointer-events: none; z-index: 3; }
+.vcoord-rank { top: 2px; left: 3px; }
+.vcoord-file { bottom: 1px; right: 4px; }
+.vlight .vcoord { color: var(--sq-dark); }
+.vdark .vcoord { color: var(--sq-light); }
+.varrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+
+.vblank { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--surface); font-size: var(--t-number); font-weight: 600; }
+
+.vsq.flash-good::after, .vsq.flash-bad::after, .vsq.trail::after, .vsq.heat::after,
+.vsq.lava::after, .vsq.target::after, .vsq.focus::after, .vsq.ok::after, .vsq.wrong::after, .vsq.missed::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+}
+.vsq.flash-good::after { background: color-mix(in srgb, var(--right) 75%, transparent); animation: vfade 0.3s ease-out; }
+.vsq.flash-bad::after { background: color-mix(in srgb, var(--wrong) 70%, transparent); }
+.vsq.flash-bad { animation: vshake 0.28s; }
+.vsq.trail::after { background: radial-gradient(circle, color-mix(in srgb, var(--focus) 55%, transparent) 0 22%, transparent 26%); }
+.vsq.heat::after { background: color-mix(in srgb, var(--wrong) 28%, transparent); }
+.vsq.lava::after { background: repeating-linear-gradient(45deg, var(--badge-edge) 0 3px, transparent 3px 10px); opacity: 0.65; }
+.vsq.target::after { box-shadow: inset 0 0 0 4px var(--right); border-radius: 50%; margin: 8%; animation: vpulse 1.6s infinite; }
+.vsq.focus::after { box-shadow: inset 0 0 0 3px var(--mc-inaccuracy); animation: vpulse 1.4s infinite; }
+.vsq.ok::after { background: color-mix(in srgb, var(--right) 40%, transparent); }
+.vsq.wrong::after { background: color-mix(in srgb, var(--wrong) 50%, transparent); }
+.vsq.missed::after { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--mc-inaccuracy) 90%, transparent); }
+.vsq.wrong.missed::after { background: color-mix(in srgb, var(--wrong) 50%, transparent); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--mc-inaccuracy) 90%, transparent); }
+
+@keyframes vfade { from { opacity: 1; } to { opacity: 0.4; } }
+@keyframes vpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes vshake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-3px); }
+}
+
+.v-ask { font-size: var(--t-number); line-height: var(--lh-number); font-weight: 600; min-height: var(--lh-number); }
+.v-ask span { font-size: var(--t-lead); font-weight: 400; color: var(--text-2); }
+.vtimebar { height: 4px; background: var(--line); margin: var(--sp-2) 0 var(--sp-3); overflow: hidden; }
+.vtimebar-fill { height: 100%; background: var(--ink); transform-origin: left; }
+.vtimebar-anim { animation-name: vshrink; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes vshrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+.vdrill .tl-actions .end { order: 1; }
+.vpalette { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-2) 0; }
+.vpalette-row { display: flex; gap: var(--sp-1); }
+.vpalette-btn { width: 48px; height: 48px; padding: var(--sp-1); border-radius: var(--r-s); background: var(--sq-light); border: 2px solid transparent; position: relative; cursor: pointer; }
+.vpalette-btn .vpiece-box { display: block; width: 100%; height: 100%; position: relative; box-sizing: border-box; }
+.vpalette-btn .vpiece-box piece { position: static; display: block; width: 100%; height: 100%; background-size: cover; pointer-events: none; }
+.vpalette-btn.sel { border-color: var(--focus); }
+.vpalette-empty { width: auto; align-self: flex-start; height: var(--ctl-h); padding: 0 var(--sp-3); background: none; border: 1px solid var(--line); color: var(--text); font: inherit; }
+.vpalette-empty.sel { border-color: var(--focus); }
+
+.board-wrap.blindfold square.check { background: transparent !important; }
+.blind-move-form { display: flex; gap: var(--sp-2); align-items: center; margin: var(--sp-2) 0; }
+.blind-move-form input { flex: 1; min-width: 0; min-height: var(--ctl-h); }
+.blind-move-form.shake { animation: vshake 0.35s; }
+.voice-score { line-height: var(--lh-lead); }
+.voice-score a { text-decoration: none; padding: 2px var(--sp-1); border-radius: var(--r-s); }
+.voice-score a:hover { background: var(--raised); }
+.voice-score a.at { background: var(--ink); color: var(--on-ink); }
+
+.page .vc-setup { background: none; border: none; border-radius: 0; padding: var(--sp-3) 0; gap: var(--sp-4); }
+.page .vc-setup h2 { font-size: var(--t-lead); }
+.page .vc-setup .vc-setting input { background: var(--raised); border: 1px solid transparent; border-radius: var(--r-s); font-size: var(--t-lead); }
+.page .vc-setup .vc-rating strong { font-size: var(--t-number); font-weight: 600; }
+.page .vc-setup .vc-sides { background: var(--raised); border: none; border-radius: var(--r-s); padding: 2px; }
+.page .vc-setup :is(.vc-presets, .vc-sides) button { border-radius: var(--r-s); font-weight: 400; }
+.page .vc-setup :is(.vc-presets, .vc-sides) button[aria-pressed='true'] { background: var(--ink); border-color: transparent; color: var(--on-ink); }
+.page .vc-start-actions { border-top: none; padding-top: 0; }

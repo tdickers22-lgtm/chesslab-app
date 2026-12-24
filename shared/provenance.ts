@@ -1,0 +1,9 @@
+export type ProvenanceKind='open'|'mechanical'|'model';
+export interface OpenSource { sourceId:string;passageId:string;author:string;work:string;year:number;url:string;licence:string;chapter?:string;rawSha256?:string;normalisations?:string[] }
+export interface EngineNote {sentence:string;bookClaim:string;fen:string;verdict:'disagrees'|'unchecked';source:'tablebase'|'stockfish';depth?:number;wdl?:number;cp?:number;bestSan?:string;lineSan?:string[]}
+export interface ProseBlock {id:string;kind:ProvenanceKind;md:string;source?:OpenSource;facts?:string[];origin?:'july'|'new';engineNotes?:EngineNote[];written?:string[]}
+export const MODEL_GLUE_MAX_WORDS=80;
+export function creditLine(s:OpenSource){return `${s.author}, ${s.work} (${s.year})${s.chapter?`, ${s.chapter}`:''}. ${s.licence}.`}
+export const words=(s:string)=>s.trim()?s.trim().split(/\s+/).length:0;
+export function provenanceShares(course:{lessons:{content:string;blocks?:ProseBlock[]}[]}){const counts={open:0,mechanical:0,model:0,unlabelled:0};for(const l of course.lessons){if(l.blocks?.length){for(const b of l.blocks)counts[b.kind]+=words(b.md)}else counts.unlabelled+=words(l.content)}const total=Object.values(counts).reduce((a,b)=>a+b,0);return {words:counts,total,shares:Object.fromEntries(Object.entries(counts).map(([k,n])=>[k,total?n/total:0]))}}
+export function blockProblems(b:ProseBlock){const p:string[]=[];if(!['open','mechanical','model'].includes(b.kind))p.push('unlabelled block');if(b.kind==='open'&&(!b.source||['sourceId','passageId','author','work','url','licence'].some(k=>!b.source?.[k as keyof OpenSource])))p.push('open block missing attribution');if(b.kind==='mechanical'&&!b.facts?.length)p.push('mechanical block missing facts');if(b.kind==='model'&&(!b.origin||(b.origin==='new'&&words(b.md)>MODEL_GLUE_MAX_WORDS)))p.push('model block missing origin or too long');return p}

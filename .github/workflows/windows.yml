@@ -1,0 +1,39 @@
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run web
+      - run: npm run stage
+      - run: npx electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Start the packaged app
+        run: node scripts/smoke.mjs release/win-unpacked/ChessLab.exe erik
+      - name: Install it and start the installed app
+        shell: pwsh
+        run: |
+          Start-Process release/ChessLab-win-x64.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\ChessLab\ChessLab.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs"; throw 'not installed' }
+          node scripts/smoke.mjs $exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            release/ChessLab-win-x64.exe
+            release/ChessLab-win-x64.exe.blockmap
+            release/latest.yml

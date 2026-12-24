@@ -1,0 +1,9 @@
+rhosgfx chess pieces
+Author: RhosGFX (https://rhosgfx.itch.io/)
+Files: the twelve .svg files in this folder.
+Source: https://github.com/lichess-org/lila, folder public/piece/rhosgfx, commit d9565095ec5053cae2eecca9d890ee7667318e81.
+The licence below is the one lila's COPYING.md names at that commit.
+Unchanged.
+
+Licence: CC0 1.0 Universal, public domain dedication.
+https://creativecommons.org/publicdomain/zero/1.0/legalcode

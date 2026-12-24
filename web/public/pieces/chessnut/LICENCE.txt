@@ -1,0 +1,8 @@
+chessnut chess pieces
+Author: Alexis Luengas (https://github.com/LexLuengas/chessnut-pieces)
+Files: the twelve .svg files in this folder.
+Source: https://github.com/lichess-org/lila, folder public/piece/chessnut, commit d9565095ec5053cae2eecca9d890ee7667318e81.
+The licence below is the one lila's COPYING.md names at that commit.
+Unchanged.
+
+Licence: Apache License 2.0. Full text: ../Apache-2.0.txt

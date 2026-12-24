@@ -1,0 +1,154 @@
+[
+  {
+    "title": "How to read a structure",
+    "page": 2
+  },
+  {
+    "title": "Study order",
+    "page": 3
+  },
+  {
+    "page": 4,
+    "title": "The isolated d-pawn",
+    "fen": "rnbq1rk1/pp2bppp/4pn2/8/3P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 4 10"
+  },
+  {
+    "page": 6,
+    "title": "A replacement blockader",
+    "fen": "r1bq1rk1/p3nppp/1p2p3/3n4/3P4/2NB1N2/PP1Q1PPP/R3R1K1 w - - 0 14"
+  },
+  {
+    "page": 7,
+    "title": "Who inherits the weakness?",
+    "fen": "rnbqkbnr/pp3ppp/4p3/2pp4/3PP3/2P5/PP3PPP/RNBQKBNR w KQkq - 0 4"
+  },
+  {
+    "page": 9,
+    "title": "Now White can blockade",
+    "fen": "r1bq1rk1/pp2nppp/1bn5/1B1p4/8/1NP2N2/PP3PPP/R1BQ1RK1 w - - 4 11"
+  },
+  {
+    "page": 10,
+    "title": "Two pawns without a base",
+    "fen": "rn1q1rk1/pb2bppp/5n2/2ppN3/8/2N3P1/PP2PPBP/R1BQ1RK1 w - - 0 11"
+  },
+  {
+    "page": 12,
+    "title": "The pair has committed",
+    "fen": "r4rk1/pq2bppp/5n2/2p3B1/N2p4/3Q2P1/PP2PP1P/R4RK1 b - - 1 15"
+  },
+  {
+    "page": 13,
+    "title": "Keeping a bind",
+    "fen": "r1bq1rk1/pp2ppbp/2np1np1/8/2PNP3/2N1B3/PP2BPPP/R2Q1RK1 b - - 1 9"
+  },
+  {
+    "page": 15,
+    "title": "The bind needs maintenance",
+    "fen": "r1r3k1/pp2ppbp/3pbnp1/q7/2PBP3/1PN5/P3BPPP/2RQ1RK1 w - - 1 13"
+  },
+  {
+    "page": 16,
+    "title": "Doubled, but useful",
+    "fen": "r1bqk1nr/pp2ppbp/2p3p1/2p5/4P3/3P1N1P/PPP2PP1/RNBQK2R b KQkq - 0 6"
+  },
+  {
+    "page": 18,
+    "title": "Two jobs for one knight",
+    "fen": "r1b1k2r/pp1nqpbp/2p3p1/2p1p3/2N1P3/3PBN1P/PPP2PP1/R2QK2R w KQkq - 6 10"
+  },
+  {
+    "page": 19,
+    "title": "Create a second target",
+    "fen": "r1bqrnk1/pp2bppp/2p2n2/3p2B1/3P4/2NBP3/PPQ1NPPP/R4RK1 w - - 9 11"
+  },
+  {
+    "page": 21,
+    "title": "Can the pawn escape?",
+    "fen": "r2qr1k1/p2b1ppp/2pb1nn1/3p2B1/3P4/2NBP3/P1Q1NPPP/1R3RK1 w - - 0 15"
+  },
+  {
+    "page": 22,
+    "title": "Lock or attack the base?",
+    "fen": "r1b1kbnr/pp3ppp/1qn1p3/2ppP3/3P4/P1P2N2/1P3PPP/RNBQKB1R b KQkq - 0 6"
+  },
+  {
+    "page": 24,
+    "title": "A closed wing is a clock",
+    "fen": "r3kb1r/pp1bnppp/1q2p3/n2pP3/2pP4/P1P2NPB/1P1N1P1P/R1BQ1RK1 b kq - 4 10"
+  },
+  {
+    "page": 25,
+    "title": "Pressure against the pair",
+    "fen": "r1bq1rk1/pp1p1ppp/2n1pn2/2p5/2PP4/P1PBP3/4NPPP/R1BQK2R b KQ - 4 8"
+  },
+  {
+    "page": 27,
+    "title": "Two attacks, different speeds",
+    "fen": "r2qnrk1/p2p1ppp/bp2p3/n1p5/2PPPP2/P1PB4/4N1PP/R1BQ1RK1 w - - 1 12"
+  },
+  {
+    "page": 28,
+    "title": "A small centre with a lever",
+    "fen": "r1bq1rk1/pp2bppp/2nppn2/8/3NPP2/2N1B3/PPP1B1PP/R2Q1RK1 b - - 0 9"
+  },
+  {
+    "page": 30,
+    "title": "A break has a price",
+    "fen": "2r2rk1/1p1bbppp/p2ppn2/q7/P3PP2/2N1B3/1PPQB1PP/R4R1K b - - 1 14"
+  },
+  {
+    "page": 31,
+    "title": "The hole on d5",
+    "fen": "r2q1rk1/pp2bppp/2npbn2/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - 6 10"
+  },
+  {
+    "page": 33,
+    "title": "The new target is d6",
+    "fen": "r2q1rk1/pp1nbppp/3p1n2/3Pp3/2P5/1N2B3/PP2BPPP/R2Q1RK1 w - - 1 13"
+  },
+  {
+    "page": 34,
+    "title": "When the f-file opens",
+    "fen": "rnbqk2r/ppp1bppp/8/3pP3/4n3/2N2N2/PPPP2PP/R1BQKB1R w KQkq - 2 6"
+  },
+  {
+    "page": 36,
+    "title": "Which rook enjoys the file?",
+    "fen": "r1bq1rk1/pp2bppp/2n5/2ppP3/5B2/2P2N2/PPP1Q1PP/2KR1B1R w - - 2 10"
+  },
+  {
+    "page": 37,
+    "title": "A race against the centre",
+    "fen": "r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1PP2/2NP1N2/PPP3PP/R1BQK2R w KQ - 3 7"
+  },
+  {
+    "page": 39,
+    "title": "A bishop takes away castling",
+    "fen": "r1bq1rk1/pp3ppp/2p2n2/3ppP2/3bP3/1BNP1Q2/PPP3PP/R1B1K2R w KQ - 0 11"
+  },
+  {
+    "page": 40,
+    "title": "A different opening",
+    "fen": "r1bq1rk1/pp2bppp/2n1p3/3n4/3P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 4 10"
+  },
+  {
+    "page": 41,
+    "title": "Which wing first?",
+    "fen": "r1bq1rk1/ppp1npbp/3p1np1/3Pp3/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 1 9"
+  },
+  {
+    "page": 42,
+    "title": "Is the pair hanging?",
+    "fen": "rn3rk1/p3qpp1/1p2b2p/2pp4/Q2P4/4PN2/PP3PPP/2R1KB1R w K - 0 13"
+  },
+  {
+    "page": 43,
+    "title": "Two patterns at once",
+    "fen": "r1bqk2r/1p2bppp/p1np1n2/4p3/2P1P3/N1N5/PP3PPP/R1BQKB1R w KQkq - 2 9"
+  },
+  {
+    "title": "Transfer answers",
+    "page": 44
+  }
+]

@@ -1,0 +1,73 @@
+{
+  "name": "chesslab",
+  "productName": "ChessLab",
+  "version": "1.0.0",
+  "description": "Chess training from your own chess.com games",
+  "author": "ChessLab",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "web": "node scripts/build_web.mjs",
+    "stage": "node scripts/stage.mjs",
+    "start": "electron .",
+    "smoke": "node scripts/smoke.mjs",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "0.110.0",
+    "@lichess-org/chessground": "10.1.1",
+    "@types/better-sqlite3": "7.6.13",
+    "@types/express": "5.0.6",
+    "@types/node": "26.1.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@types/ws": "8.18.1",
+    "@vitejs/plugin-react": "6.0.3",
+    "chess.js": "1.4.0",
+    "electron": "45.6.2",
+    "electron-builder": "26.18.1",
+    "pdfjs-dist": "5.6.205",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "react-router-dom": "7.18.1",
+    "ts-fsrs": "5.4.1",
+    "typescript": "6.0.3",
+    "vite": "8.1.3"
+  },
+  "build": {
+    "appId": "app.chesslab.desktop",
+    "productName": "ChessLab",
+    "artifactName": "ChessLab-${os}-${arch}.${ext}",
+    "asar": true,
+    "npmRebuild": false,
+    "files": ["desktop/main.cjs", "package.json"],
+    "directories": { "output": "release", "buildResources": "desktop/build" },
+    "extraResources": [
+      { "from": "stage/chesslab", "to": "chesslab", "filter": ["**/*"] },
+      { "from": "stage/seed", "to": "seed", "filter": ["**/*"] },
+      { "from": "stage/engine", "to": "engine", "filter": ["**/*"] },
+      { "from": "stage/node", "to": "node", "filter": ["**/*"] },
+      { "from": "LICENSE", "to": "LICENSE.txt" },
+      { "from": "THIRD_PARTY.md", "to": "THIRD_PARTY.md" }
+    ],
+    "publish": [{ "provider": "github", "owner": "tdickers22-lgtm", "repo": "chesslab-app" }],
+    "mac": {
+      "category": "public.app-category.board-games",
+      "target": ["dmg", "zip"],
+      "icon": "desktop/build/icon.png",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "desktop/entitlements.plist",
+      "entitlementsInherit": "desktop/entitlements.plist",
+      "notarize": true
+    },
+    "dmg": { "title": "ChessLab" },
+    "win": { "target": ["nsis"], "icon": "desktop/build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false, "artifactName": "ChessLab-win-${arch}.${ext}" }
+  }
+}

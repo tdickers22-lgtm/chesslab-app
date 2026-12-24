@@ -1,0 +1,23 @@
+
+.mm { --m: var(--md-good, #95A886); width: 18px; height: 18px; flex: none; display: inline-block; vertical-align: -0.25em; overflow: visible; }
+.mm-disc { fill: var(--m); }
+.mm-fig { fill: var(--md-figure, #FFFFFF); }
+.mm-fig .ln { fill: none; stroke: var(--md-figure, #FFFFFF); stroke-linecap: round; stroke-linejoin: round; }
+.mm-under { fill: #000000; opacity: 0.28; }
+.mm-under .ln { fill: none; stroke: #000000; stroke-linecap: round; stroke-linejoin: round; }
+.mm.open .mm-disc { fill: none; stroke: var(--m); stroke-width: 2; }
+.mm.open .mm-fig { fill: var(--m); }
+.mm.open .mm-fig .ln { stroke: var(--m); }
+.mm-brilliant { --m: var(--md-brilliant); }
+.mm-great { --m: var(--md-great); }
+.mm-tricky { --m: var(--md-tricky); }
+.mm-best { --m: var(--md-best); }
+.mm-excellent { --m: var(--md-excellent); }
+.mm-good { --m: var(--md-good); }
+.mm-book { --m: var(--md-book); }
+.mm-inaccuracy { --m: var(--md-inaccuracy); }
+.mm-mistake { --m: var(--md-mistake); }
+.mm-miss { --m: var(--md-miss); }
+.mm-blunder { --m: var(--md-blunder); }
+.mm-right { --m: var(--md-best, #7FB24A); }
+.mm-wrong { --m: var(--md-blunder, #DB3E2F); }

@@ -1,0 +1,7 @@
+
+.spar-note { margin-top: var(--sp-2); }
+.spar-clock { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); color: var(--text-2); padding: var(--sp-1) 0; }
+.spar-clock b { font-size: var(--t-title); line-height: var(--lh-title); font-variant-numeric: tabular-nums; font-weight: 500; }
+.spar-clock.on { color: var(--text); }
+.spar-clock.on b { font-weight: 600; }
+.spar-clock.low b { color: var(--wrong); }
