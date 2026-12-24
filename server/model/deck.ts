@@ -3,12 +3,22 @@ import { addCard, CLEAR_GAP, SAME_GAP, type SrsCardRow } from './srs';
 import { NON_SKILL_TAGS } from './bayes';
 import { NoPuzzle, pickStandardPuzzle } from './selection';
 import { readPrefs } from '../prefs';
+import { expectedPoints, ratingOr } from '../../shared/parity/expected';
 import { NO_SET } from '../../shared/puzzleSet';
 import type { DeckStatus, ParkedCard, ParkReason } from '../../shared/types';
 
 export const DECK_DAYS = 120, DECK_MAX = 400, PER_GAME = 2, UNDO_DAYS = 30;
 const DAY = 86_400_000;
 const SINCE = 'deck_since', TOLD = 'deck_told', UNDONE = 'deck_undone', DATE = 'deck_day';
+
+db.function('mistake_gap', { deterministic: true }, (gap, cp, second, color, rating) => {
+  if (gap !== null) return gap;
+  if (cp === null || second === null) return null;
+  const side = color === 'black' ? -1 : 1, his = ratingOr(rating as number | null);
+  return Math.max(0, expectedPoints(side * Number(cp), his) - expectedPoints(side * Number(second), his));
+});
+const GAP = 'mistake_gap(l.gap, e.cp, e.eval2_rough, g.color, g.user_rating)';
+const EVAL = 'LEFT JOIN evals e ON e.game_id = m.game_id AND e.ply = m.ply';
 
 const perDay = () => readPrefs().prefs['puzzles.mistakesPerDay'];
 const friends = () => getMeta('drill_friend_games') === '1';
@@ -22,7 +32,9 @@ function labelled(cutoff: number): boolean {
 
 export function refreshDeck(now = Date.now()): { parked: number; made: number; back: number } | null {
   if (getMeta(UNDONE) === '1') return null;
-  const cutoff = Math.floor((now - DECK_DAYS * DAY) / 1000);
+
+  const last = db.prepare("SELECT end_time FROM rated_games WHERE time_class IN ('rapid','blitz') ORDER BY end_time DESC LIMIT 1 OFFSET 59").pluck().get() as number | undefined;
+  const cutoff = Math.min(Math.floor((now - DECK_DAYS * DAY) / 1000), last ?? 0);
   if (!labelled(cutoff)) return null;
   return db.transaction(() => {
     const kinds = friends() ? "('rated','friend')" : "('rated')";
@@ -31,9 +43,9 @@ export function refreshDeck(now = Date.now()): { parked: number; made: number; b
       SELECT * FROM (
         SELECT m.game_id gameId, m.ply ply, m.fen fen, m.motifs motifs, m.best_line bestLine, g.end_time et,
                ROW_NUMBER() OVER (PARTITION BY m.game_id ORDER BY l.loss DESC, m.ply) nth
-          FROM games g JOIN mistakes m ON m.game_id = g.id JOIN move_labels l ON l.game_id = m.game_id AND l.ply = m.ply
+          FROM games g JOIN mistakes m ON m.game_id = g.id JOIN move_labels l ON l.game_id = m.game_id AND l.ply = m.ply ${EVAL}
          WHERE g.kind IN ${kinds} AND g.time_class IN ('rapid','blitz') AND g.end_time >= ?
-           AND l.label IN ('mistake','miss','blunder') AND (l.gap >= ${CLEAR_GAP} OR l.gap <= ${SAME_GAP})
+           AND l.label IN ('mistake','miss','blunder') AND (${GAP} >= ${CLEAR_GAP} OR ${GAP} <= ${SAME_GAP})
       ) ORDER BY et DESC, gameId, nth -- all kinds: rated, and friends when he wants them`).all(cutoff) as Array<{ gameId: string; ply: number; fen: string; motifs: string | null; bestLine: string | null; et: number; nth: number }>;
     const held = (db.prepare("SELECT COUNT(*) n FROM drill_cards WHERE kind = 'mistake' AND retired = 0 AND (reps > 0 OR kept = 1)").get() as { n: number }).n;
     const seen = new Set((db.prepare("SELECT ref FROM srs_cards WHERE kind = 'mistake' AND (reps > 0 OR kept = 1 OR retired = 1)").all() as Array<{ ref: string }>).map((r) => r.ref));
@@ -141,8 +153,8 @@ export function sibling(card: SrsCardRow & { streak?: number }): { fen: string; 
   if (!motifs.length) return null;
   const mine = db.prepare(`
     SELECT s.fen, s.data FROM srs_cards s JOIN move_labels l ON l.game_id = substr(s.ref, 1, instr(s.ref, ':') - 1) AND l.ply = CAST(substr(s.ref, instr(s.ref, ':') + 1) AS INTEGER)
-     WHERE s.kind = 'mistake' AND s.retired = 2 AND s.reps = 0 AND ${FINDS('?')} AND l.label IN ('mistake','miss','blunder') AND l.gap >= ${CLEAR_GAP}
-       AND EXISTS (SELECT 1 FROM rated_games g WHERE g.id = l.game_id)
+      JOIN rated_games g ON g.id = l.game_id LEFT JOIN evals e ON e.game_id = l.game_id AND e.ply = l.ply
+     WHERE s.kind = 'mistake' AND s.retired = 2 AND s.reps = 0 AND ${FINDS('?')} AND l.label IN ('mistake','miss','blunder') AND ${GAP} >= ${CLEAR_GAP}
      ORDER BY s.id DESC LIMIT 60`);
   for (const t of motifs) {
     const rows = mine.all(t) as Array<{ fen: string; data: string }>;
