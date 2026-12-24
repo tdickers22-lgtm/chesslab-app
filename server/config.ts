@@ -5,7 +5,7 @@ import { resolveDataDir } from './db/paths';
 export const SYNC_MODES = ['light', 'off'] as const;
 export type SyncMode = (typeof SYNC_MODES)[number];
 
-export const REVIEW_BACKENDS = ['auto', 'cli', 'api', 'codex', 'ollama', 'card'] as const;
+export const REVIEW_BACKENDS = ['auto', 'cli', 'api', 'codex', 'key', 'ollama', 'card'] as const;
 export type ReviewBackend = (typeof REVIEW_BACKENDS)[number];
 
 export const REVIEW_FALLBACKS = ['codex', 'none'] as const;

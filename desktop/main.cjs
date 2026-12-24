@@ -64,7 +64,7 @@ function startServer() {
   });
 }
 
-async function serverUp(ms = 90_000) {
+async function serverUp(ms = 240_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     try { if ((await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) })).ok) return true; } catch {  }
@@ -96,7 +96,7 @@ function openWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => { if (!here(url)) { e.preventDefault(); if (/^https?:\/\//.test(url)) void shell.openExternal(url); } });
-  void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<title>ChessLab</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:${BACK};color:#cfd3d0;font:16px system-ui">Starting ChessLab</body>`)}`);
+  void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<title>ChessLab</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:${BACK};color:#cfd3d0;font:16px system-ui">Starting ChessLab. The first time takes a little longer.</body>`)}`);
 }
 
 function menu() {

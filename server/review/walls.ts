@@ -119,8 +119,8 @@ export function parseResetAt(text: string | null | undefined, now: number = Date
   return null;
 }
 
-export type WallBackend = Extract<BackendName, 'cli' | 'api' | 'codex'>;
-export const WALL_BACKENDS: WallBackend[] = ['cli', 'api', 'codex'];
+export type WallBackend = Extract<BackendName, 'cli' | 'api' | 'codex' | 'key'>;
+export const WALL_BACKENDS: WallBackend[] = ['cli', 'api', 'codex', 'key'];
 
 export interface Wall {
   kind: 'quota' | 'auth';

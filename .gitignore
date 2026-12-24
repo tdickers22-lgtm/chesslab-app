@@ -3,3 +3,4 @@ stage
 release
 web/dist
 downloads
+release-*

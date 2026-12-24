@@ -3,7 +3,7 @@ import { coachChain, REVIEW_MODEL } from '../review/status';
 import type { Walls } from '../review/walls';
 import type { BackendName } from '../review/types';
 
-export type ExplainBackend = 'api' | 'cli' | 'codex' | 'ollama' | 'deterministic' | 'fake';
+export type ExplainBackend = 'api' | 'cli' | 'codex' | 'key' | 'ollama' | 'deterministic' | 'fake';
 
 export function explainBackend(walls: Walls = {}): ExplainBackend {
   const b: BackendName = coachChain(getConfig().review, process.env, walls).links[0]?.backend ?? 'card';
@@ -15,13 +15,14 @@ export const EXPLAIN_MODEL = process.env.CHESSLAB_EXPLAIN_MODEL || REVIEW_MODEL;
 export function explainIdOf(backend: BackendName | ExplainBackend, model?: string | null): string {
   if (backend === 'card' || backend === 'deterministic') return 'deterministic:stockfish';
   if (backend === 'ollama') return `ollama:${process.env.CHESSLAB_EXPLAIN_MODEL || 'llama3.1:8b'}`;
+  if (backend === 'key') return `key:${model || 'unknown'}`;
   if (backend === 'codex') return `codex:${model || 'gpt-6.2-astra'}`;
   return `${backend}:${EXPLAIN_MODEL}`;
 }
 
 export function explainId(walls: Walls = {}): string {
   const b = explainBackend(walls);
-  if (b === 'codex') return explainIdOf('codex', coachChain(getConfig().review, process.env, walls).links[0]?.model);
+  if (b === 'codex' || b === 'key') return explainIdOf(b, coachChain(getConfig().review, process.env, walls).links[0]?.model);
   return explainIdOf(b);
 }
 

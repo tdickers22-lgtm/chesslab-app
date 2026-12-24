@@ -12,6 +12,7 @@ import { createCliRunner } from '../review/runners/cli';
 import { createCodexRunner } from '../review/runners/codex';
 import { createApiRunner } from '../review/runners/api';
 import { createOllamaRunner } from '../review/runners/ollama';
+import { createKeyRunner } from '../review/runners/key';
 import { createFakeRunner } from '../review/runners/fake';
 import type { ReviewConfig } from '../config';
 import type { FallbackLink, AskOptions } from '../review/pipeline';
@@ -24,12 +25,14 @@ let cli: Runner | null = null;
 let api: Runner | null = null;
 let codex: Runner | null = null;
 let ollama: Runner | null = null;
+let key: Runner | null = null;
 
 export function runnerFor(backend: BackendName): Runner | null {
   switch (backend) {
     case 'cli': return (cli ??= createCliRunner({ port: () => listenPort(), dataDir: DATA_DIR }));
     case 'api': return (api ??= createApiRunner());
     case 'codex': return (codex ??= createCodexRunner({ port: () => listenPort(), dataDir: DATA_DIR }));
+    case 'key': return (key ??= createKeyRunner());
     case 'ollama': return (ollama ??= createOllamaRunner());
     case 'fake': return createFakeRunner();
     default: return null;

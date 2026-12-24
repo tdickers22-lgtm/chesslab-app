@@ -6,13 +6,14 @@ import { getConfig, type ReviewConfig, type ReviewFallback } from '../config';
 import { CLAUDE_BIN, probeCliAuth } from './runners/cli';
 import { CODEX_BIN, CODEX_MODEL, codexInstalled, resolveCodexBin } from './runners/codex';
 import { backendLabel } from './labels';
+import { aiAccount } from './account';
 import { activeWalls, clearWall, isWallBackend, loadWalls, recordWall, standDownText, wallText, type Wall, type Walls } from './walls';
 import type { BackendName } from './types';
 
 export const REVIEW_MODEL = 'claude-opus-5-5';
 export const PROBE_TTL_MS = 10 * 60 * 1000;
 
-export const MODEL_BACKENDS: BackendName[] = ['cli', 'api', 'codex', 'ollama'];
+export const MODEL_BACKENDS: BackendName[] = ['cli', 'api', 'codex', 'key', 'ollama'];
 
 export function apiCredentials(env: NodeJS.ProcessEnv = process.env): boolean {
   if ((env.ANTHROPIC_API_KEY ?? '').trim() || (env.ANTHROPIC_AUTH_TOKEN ?? '').trim()) return true;
@@ -48,9 +49,12 @@ export function chooseBackend(cfg: ReviewConfig = getConfig().review, env: NodeJ
         return apiCredentials(env) ? { backend: 'api', reason: 'Anthropic API' } : { backend: 'card', reason: 'no Anthropic API credentials' };
       case 'codex':
         return codexInstalled(codexBinFor(env)) ? { backend: 'codex', reason: 'codex CLI' } : { backend: 'card', reason: 'the codex CLI is not installed' };
+      case 'key':
+        return aiAccount() ? { backend: 'key', reason: 'your AI account' } : { backend: 'card', reason: 'no AI account is connected' };
       case 'ollama':
         return cfg.ollama ? { backend: 'ollama', reason: 'local model (opted in)' } : { backend: 'card', reason: 'Ollama is off in Settings' };
       default:
+        if (aiAccount()) return { backend: 'key', reason: 'your AI account' };
         if (cliThere && !signedOut) return { backend: 'cli', reason: 'claude CLI' };
         if (apiCredentials(env)) return { backend: 'api', reason: 'Anthropic API' };
         if (cfg.ollama) return { backend: 'ollama', reason: 'local model (opted in)' };
@@ -64,6 +68,7 @@ export function modelOf(backend: BackendName): string | null {
   switch (backend) {
     case 'cli': case 'api': return REVIEW_MODEL;
     case 'codex': return CODEX_MODEL;
+    case 'key': return aiAccount()?.model ?? null;
     case 'ollama': return process.env.CHESSLAB_EXPLAIN_MODEL || 'llama3.1:8b';
     case 'fake': return 'fake';
     default: return null;
@@ -94,7 +99,7 @@ export function coachChain(cfg: ReviewConfig = getConfig().review, env: NodeJS.P
   const asked = forced || cfg.backend;
   const primary = chooseBackend(cfg, env);
   const wanted: BackendName = primary.backend !== 'card' ? primary.backend
-    : asked === 'api' || asked === 'codex' || asked === 'ollama' ? asked : asked === 'card' ? 'card' : 'cli';
+    : asked === 'api' || asked === 'codex' || asked === 'key' || asked === 'ollama' ? asked : asked === 'card' ? 'card' : 'cli';
   const link = (backend: BackendName, reason: string): ChainLink => ({ backend, label: backendLabel(backend, modelOf(backend)), model: modelOf(backend), reason });
   const want: ChainLink[] = [];
   if (primary.backend !== 'card') want.push(link(primary.backend, primary.reason));

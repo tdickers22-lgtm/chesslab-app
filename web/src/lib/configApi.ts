@@ -69,6 +69,7 @@ export const BACKEND_CHOICES: ReadonlyArray<{ value: ReviewBackend; label: strin
   { value: 'cli', label: 'Claude, through your claude subscription' },
   { value: 'api', label: 'Claude, through an Anthropic API key' },
   { value: 'codex', label: 'GPT-6.2 Astra, through your Codex plan' },
+  { value: 'key', label: 'Your AI account' },
   { value: 'ollama', label: 'Local model through Ollama' },
   { value: 'card', label: 'Stockfish card only, no model' },
 ];
@@ -90,6 +91,7 @@ const BACKEND_NAME: Record<string, string> = {
   cli: 'Claude through your claude subscription',
   api: 'Claude through the Anthropic API',
   codex: 'GPT-6.2 Astra through your Codex plan',
+  key: 'your AI account',
   ollama: 'a local model through Ollama',
   card: 'the Stockfish card only',
   fake: 'the test backend',

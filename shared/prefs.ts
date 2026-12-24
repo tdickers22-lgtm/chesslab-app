@@ -157,6 +157,7 @@ export const OTHER_ROWS: readonly OtherRow[] = [
   { id: 'sync.maxPerCycle', section: 'sync', label: 'Older games per round', note: 'How many games from the past one round analyses. 0 for none.', words: 'backlog' },
   { id: 'sync.name', section: 'sync', label: 'chess.com name', words: 'username account' },
   { id: 'sync.now', section: 'sync', label: 'Sync now', words: 'refresh update fetch' },
+  { id: 'coach.account', section: 'coach', label: 'Your AI account', note: 'Connect any service with a key. The Coach then explains your moves in words.', words: 'openai chatgpt gpt gemini google claude anthropic openrouter grok xai deepseek mistral groq api key connect model ai' },
   { id: 'coach.backend', section: 'coach', label: 'Who answers', note: 'The Stockfish card needs no model and always works.', words: 'claude model ai' },
   { id: 'coach.fallback', section: 'coach', label: 'If that one cannot answer', words: 'second choice codex fallback' },
   { id: 'coach.effort', section: 'coach', label: 'Effort', note: 'More effort is slower and more careful.', words: 'thinking' },

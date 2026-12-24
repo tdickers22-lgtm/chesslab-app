@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useLocation } from 'react-router-dom';
 import { OTHER_ROWS, PREF_SECTIONS, isPrefKey, settingRows } from '../../../shared/prefs';
 import { plain } from '../../../shared/search';
+import AiAccount from './settings/AiAccount';
 import PlayerName from './settings/PlayerName';
 import { api } from '../lib/api';
 import { prefs } from '../lib/settings';
@@ -99,6 +100,7 @@ export default function Settings() {
           try { const r = await syncNow(); toast(r.started ? 'Looking for new games.' : r.alreadyRunning ? 'It is already looking.' : r.reason ?? 'Sync did not start.'); } catch { toast('Sync did not start.'); }
           setTimeout(loadSync, 1500);
         }}>Sync now</Button>, note: sync ? syncLine(sync) : undefined };
+      case 'coach.account': return { control: <AiAccount onChange={() => { fetchConfig().then(setView).catch(() => {  }); loadCoach(); }} /> };
       case 'coach.backend': return { control: cfg ? <Select label="Who answers" value={cfg.review.backend} options={BACKEND_CHOICES} onChange={(backend) => save({ review: { backend } })} /> : waiting, note: coach ? coachLine(coach) : undefined };
       case 'coach.fallback': return { control: cfg ? <Select label="If that one cannot answer" value={cfg.review.fallback} options={FALLBACK_CHOICES} onChange={(fallback) => save({ review: { fallback } })} /> : waiting };
       case 'coach.effort': return { control: cfg ? <Select label="Effort" value={cfg.review.effort} options={EFFORT_CHOICES} onChange={(effort) => save({ review: { effort } })} /> : waiting };

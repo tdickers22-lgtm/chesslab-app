@@ -11,6 +11,7 @@ export function backendLabel(backend: BackendName, model?: string | null): strin
   switch (backend) {
     case 'cli': case 'api': return 'Claude';
     case 'codex': return modelLabel(model || 'gpt-6.2-astra');
+    case 'key': return model ? modelLabel(model.split('/').pop()!) : 'your AI account';
     case 'ollama': return 'the local model';
     case 'fake': return 'the test backend';
     default: return 'the engine card';

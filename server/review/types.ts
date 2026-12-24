@@ -170,7 +170,7 @@ export interface GateResult {
   reports: SentenceReport[];
 }
 
-export type BackendName = 'cli' | 'api' | 'codex' | 'ollama' | 'fake' | 'card';
+export type BackendName = 'cli' | 'api' | 'codex' | 'key' | 'ollama' | 'fake' | 'card';
 
 export interface LineView {
   id: string;
