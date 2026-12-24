@@ -262,6 +262,8 @@ export function resolvePath(url: string): string | null {
 }
 
 export const pathOf = (key: ComponentKey): string => ROUTES.find((r) => r.componentKey === key && !r.path.includes(':'))!.path;
+
+export const hasPage = (key: ComponentKey): boolean => ROUTES.some((r) => r.componentKey === key);
 export const hubById = (id: HubId): Hub => HUBS.find((h) => h.id === id)!;
 
 export function hubOf(pathname: string): HubId | undefined {

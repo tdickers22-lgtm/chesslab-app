@@ -17,8 +17,8 @@ export interface StepCredit {
   written?: boolean;
 }
 
-export function creditLabel(credit: Pick<StepCredit, 'kind' | 'origin' | 'written'>): string {
-  if (credit.kind === 'mechanical') return credit.written ? 'From your games and verified data, with checked notes written for this lesson' : 'From your games and verified data';
+export function creditLabel(credit: Pick<StepCredit, 'kind' | 'origin' | 'written'>, general = false): string {
+  if (credit.kind === 'mechanical') return `From ${general ? 'master games' : 'your games'} and verified data${credit.written ? ', with checked notes written for this lesson' : ''}`;
   if (credit.kind === 'open') return 'From the classics';
   return credit.origin === 'new' ? 'Written for this lesson, every claim checked' : 'Written by the model';
 }

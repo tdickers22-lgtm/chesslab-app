@@ -105,7 +105,8 @@ export default function App() {
         </main>
       </div>
       {phone && <TabBar />}
-      {searching && <SearchDialog onClose={closeSearch} />}
+
+      {searching && <ErrorBoundary><SearchDialog onClose={closeSearch} /></ErrorBoundary>}
       <ToastHost />
     </div>
   );

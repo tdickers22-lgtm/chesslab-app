@@ -1,4 +1,4 @@
-import { pathOf } from '../../../shared/routes';
+import { hasPage, pathOf } from '../../../shared/routes';
 import { gameLinkOf, pasted, positionOf, search, type SearchEntry } from '../../../shared/search';
 
 export function answers(all: readonly SearchEntry[], q: string, found: { link: string; id: string | null } | null): SearchEntry[] {
@@ -16,10 +16,10 @@ export function answers(all: readonly SearchEntry[], q: string, found: { link: s
   const hits = search(all, q);
   const text = q.trim();
   if (text.length < 3) return hits;
-  const named = [
-
+  const named: SearchEntry[] = [
     { kind: 'opponent', label: `Your games with \u201c${text}\u201d`, hint: 'An opponent or an opening', to: `${pathOf('Games')}?opening=${encodeURIComponent(text)}` },
-    { kind: 'player', label: `Master games of \u201c${text}\u201d`, hint: 'Any player in the 2.7 million games', to: `${pathOf('Classics')}?player=${encodeURIComponent(text)}` }] satisfies SearchEntry[];
+    ...(hasPage('Classics') ? [{ kind: 'player' as const, label: `Master games of \u201c${text}\u201d`, hint: 'Any player in the 2.7 million games', to: `${pathOf('Classics')}?player=${encodeURIComponent(text)}` }] : []),
+  ];
   const have = new Set(hits.map((h) => h.to));
   return [...hits, ...named.filter((e) => !have.has(e.to))];
 }

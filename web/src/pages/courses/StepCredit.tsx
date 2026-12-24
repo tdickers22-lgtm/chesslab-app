@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { creditLine, type OpenSource } from '../../../../shared/provenance';
 import { creditLabel, type StepAside, type StepCredit as Credit } from '../../lib/lessonSteps';
+import { currentPlayer } from '../../lib/player';
 import { Button } from '../../ui/Button';
 import Markdown from './Markdown';
 
@@ -30,18 +31,19 @@ export default function StepCredit({ credit, asides }: { credit: Credit | null; 
   const evidence = asides.filter((a): a is Extract<StepAside, { kind: 'evidence' }> => a.kind === 'evidence');
   const engine = asides.flatMap((a) => (a.kind === 'engine' ? a.notes : []));
   if (!credit && !evidence.length && !engine.length) return null;
+  const label = credit ? creditLabel(credit, !!currentPlayer()?.app) : '';
   const toggle = (k: Exclude<Open, null>) => setOpen(open === k ? null : k);
   const short = !credit ? null
     : credit.kind === 'open' && credit.source
-      ? <>{creditLabel(credit)}: <a href={credit.source.url} target="_blank" rel="noreferrer">{credit.source.author}</a>, {credit.source.licence}</>
-      : creditLabel(credit);
+      ? <>{label}: <a href={credit.source.url} target="_blank" rel="noreferrer">{credit.source.author}</a>, {credit.source.licence}</>
+      : label;
   return (
     <div className="ls-credit-wrap">
       {open && (
         <div className="ls-pop" role="dialog" aria-label={open === 'source' ? 'About this passage' : open === 'evidence' ? 'How this connects to your games' : 'Engine check'}>
           {open === 'source' && credit && (credit.kind === 'open' && credit.source
             ? <SourceDetail source={credit.source} />
-            : <p>{creditLabel(credit)}.{credit.kind === 'model' && credit.origin === 'new' ? ' Every chess claim in it was proved against the lesson\'s facts before it shipped.' : ''}</p>)}
+            : <p>{label}.{credit.kind === 'model' && credit.origin === 'new' ? ' Every chess claim in it was proved against the lesson\'s facts before it shipped.' : ''}</p>)}
           {open === 'evidence' && evidence.map((e) => <Markdown key={e.blockId} md={e.md} />)}
           {open === 'engine' && engine.map((n, i) => (
             <p key={i} className="lesson-engine-note">
