@@ -28,7 +28,7 @@ let proc: ChildProcessWithoutNullStreams | null = null;
 let readyP: Promise<boolean> | null = null;
 let disabledUntil = 0;
 let seq = 0;
-const pending = new Map<number, { resolve: (r: TbResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+const pending = new Map<number, { resolve: (r: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 const st: LocalStatus = { enabled: false, ready: false, tables: 0, maxMen: 0, error: null, probes: 0, failures: 0 };
 
 function installed(): { ok: boolean; why: string | null } {
@@ -52,7 +52,7 @@ function die(reason: string, who?: ChildProcessWithoutNullStreams) {
   for (const [, w] of pending) { clearTimeout(w.timer); w.reject(new Error(reason)); }
   pending.clear();
   try { p.kill('SIGKILL'); } catch {  }
-  console.warn(`[syzygy] local prober down: ${reason} — falling back to the Lichess HTTP tablebase`);
+  console.warn(`[syzygy] local prober down: ${reason} — Stockfish has to do`);
 }
 
 function start(): Promise<boolean> {
@@ -106,7 +106,7 @@ function start(): Promise<boolean> {
         if (!w) continue;
         pending.delete(msg.id);
         clearTimeout(w.timer);
-        if (msg.ok) { st.probes++; w.resolve(msg.result as TbResult); }
+        if (msg.ok) { st.probes++; w.resolve(msg.result); }
         else { st.failures++; w.reject(new Error(String(msg.error || 'probe failed'))); }
       }
     });
@@ -114,23 +114,24 @@ function start(): Promise<boolean> {
   return readyP;
 }
 
-export async function probeLocal(fen: string): Promise<TbResult | null> {
+export async function askLocal<T>(q: Record<string, unknown>): Promise<T | null> {
   if (Date.now() < disabledUntil && !st.ready) return null;
   if (!(await start()) || !proc) return null;
   const id = ++seq;
   const child = proc;
-  return new Promise<TbResult | null>((resolve) => {
+  return new Promise<T | null>((resolve) => {
     const timer = setTimeout(() => { pending.delete(id); die('probe timed out', child); resolve(null); }, PROBE_TIMEOUT);
     pending.set(id, {
-      resolve: (r) => resolve(r),
+      resolve: (r) => resolve(r as T),
 
       reject: () => resolve(null),
       timer,
     });
-    try { child.stdin.write(JSON.stringify({ id, fen }) + '\n'); }
+    try { child.stdin.write(JSON.stringify({ ...q, id }) + '\n'); }
     catch (e) { clearTimeout(timer); pending.delete(id); die(`write failed: ${(e as Error).message}`, child); resolve(null); }
   });
 }
+export const probeLocal = (fen: string): Promise<TbResult | null> => askLocal<TbResult>({ fen });
 
 export function localStatus(): LocalStatus {
   if (!st.ready && Date.now() >= disabledUntil) { const i = installed(); st.enabled = i.ok; if (!i.ok) st.error = i.why; }

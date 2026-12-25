@@ -25,6 +25,8 @@ export interface Look {
 
 export const VOL_OLD = 0.06, VOL_NEW = 0.045;
 export const START_RD = 250;
+
+export const OPENING_RD = 120;
 const FIRST: Glicko = { rating: 1600, rd: 300, vol: VOL_OLD, games: 0 };
 
 export const BLIND_UNDER = 700, BLIND_LEAST = 400;
@@ -71,6 +73,7 @@ export function startOf(db: DB, section: string, at = Date.now()): Glicko {
     return { rating: parts.reduce((n, x) => n + x.rating / x.rd ** 2, 0) / w, rd: Math.min(START_RD, Math.max(PARTS_RD, 1 / Math.sqrt(w))), vol: VOL_NEW, games: 0 };
   }
   const from = up ? readRating(db, up, at) : base;
+  if (section.split('.')[0] === 'openings') return { rating: from.rating, rd: OPENING_RD, vol: VOL_NEW, games: 0 };
   return { rating: from.rating, rd: Math.max(START_RD, up && !from.games ? from.rd : 0), vol: VOL_NEW, games: 0 };
 }
 

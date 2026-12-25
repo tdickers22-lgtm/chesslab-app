@@ -5,7 +5,7 @@ import { existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const MASTERS_PATH = path.resolve(__dirname, '../../data/masters.db');
+export const MASTERS_PATH = process.env.CHESSLAB_MASTERS_DB || path.resolve(__dirname, '../../data/masters.db');
 
 let handle: Database.Database | null | undefined;
 

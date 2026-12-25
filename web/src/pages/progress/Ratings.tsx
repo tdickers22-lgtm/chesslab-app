@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SECTIONS, SECTION_GROUPS, SURE_RD, ratingText, sectionById, withParents, type Section, type SectionRating } from '../../../../shared/ratings';
+import { SECTION_GROUPS, ratingText, sectionById, sectionsWith, sure as isSure, withParents, type Section, type SectionRating } from '../../../../shared/ratings';
 import { THEME_GROUPS } from '../../../../shared/puzzleThemes';
 import { loadRatings, useRatings, useRatingsFailed } from '../../lib/ratings';
 import RatingChart, { useHistory } from '../../ratings/RatingChart';
@@ -21,13 +21,13 @@ const depth = (s: Section) => (s.group === 'themes' ? 0 : withParents(s.under &&
 function sorted(list: Section[], all: All, order: Order): Section[] {
   if (order === 'tree') return list;
   const sign = order === 'weak' ? 1 : -1, r = (s: Section) => all.get(s.id)!;
-  return list.filter((s) => all.has(s.id)).sort((a, b) => Number(r(a).rd >= SURE_RD) - Number(r(b).rd >= SURE_RD) || sign * (r(a).rating - r(b).rating));
+  return list.filter((s) => all.has(s.id)).sort((a, b) => Number(!isSure(r(a))) - Number(!isSure(r(b))) || sign * (r(a).rating - r(b).rating));
 }
 
 function Line({ s, all, open, onOpen, deep }: { s: Section; all: All; open: boolean; onOpen: () => void; deep: number }) {
   const r = all.get(s.id), ref = useRef<HTMLButtonElement>(null), first = useRef(open);
   useEffect(() => { if (first.current) ref.current?.scrollIntoView({ block: 'center' }); }, []);
-  const c = r?.change, sure = !!r && r.rd < SURE_RD;
+  const c = r?.change, sure = !!r && isSure(r);
   return (
     <>
       <button ref={ref} type="button" className="rt-row" aria-expanded={open} onClick={onOpen}>
@@ -46,7 +46,7 @@ function Opened({ s, r }: { s: Section; r?: SectionRating }) {
   return (
     <div className="rt-open">
       {!r ? <p className="ui-muted">Your first answer gives it a number.</p> : points === null ? <Spinner /> : <RatingChart points={points} label={s.label} />}
-      {r && r.rd >= SURE_RD && <p className="ui-muted">The question mark goes after some more answers.</p>}
+      {r && !isSure(r) && <p className="ui-muted">The question mark goes after some more answers.</p>}
       <p><ButtonLink variant="plain" size="sm" to={s.to}>Train this</ButtonLink></p>
     </div>
   );
@@ -56,7 +56,7 @@ export default function Ratings() {
   const all = useRatings(), failed = useRatingsFailed(), [q, setQ] = useSearchParams();
   const open = q.get('section'), order: Order = ORDERS.find((o) => o.value === q.get('order'))?.value ?? 'tree';
   const put = (k: string, v: string | null) => setQ((x) => { const p = new URLSearchParams(x); if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
-  const groups = useMemo(() => SECTION_GROUPS.map((g) => ({ ...g, list: SECTIONS.filter((s) => s.group === g.id) })), []);
+  const groups = useMemo(() => { const list = sectionsWith(all?.keys() ?? []); return SECTION_GROUPS.map((g) => ({ ...g, list: list.filter((s) => s.group === g.id) })); }, [all]);
   if (!all && failed) return <Page wide><EmptyState title="Your ratings could not be loaded" body="They are asked for again by themselves." action={<Button onClick={() => void loadRatings(true)}>Try again</Button>} /></Page>;
   if (!all) return <Page wide><Spinner label="Loading your ratings" /></Page>;
   return (

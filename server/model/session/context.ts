@@ -6,6 +6,7 @@ import { DATA_DIR, db, getMeta } from '../../db/index';
 import { themeWeaknesses } from '../bayes';
 import type { SrsCardRow } from '../srs';
 import { localDate } from '../plandebt';
+import { countOpeningsDue } from '../../repertoire/deck';
 import { mistakesStamp } from '../mistakesStamp';
 import { effortForSession } from './learn';
 import type {
@@ -655,10 +656,6 @@ function weakThemePool(limit: number): string[] {
     .map((w) => w.theme);
 }
 
-function repertoireLineCount(): number {
-  return (sql('SELECT COUNT(*) n FROM repertoire_moves').get() as { n: number }).n;
-}
-
 export function activityCalibration(): Partial<Record<ActivityId, ActivityCalib>> {
   const out: Partial<Record<ActivityId, ActivityCalib>> = {};
   optional(undefined, () => {
@@ -789,7 +786,7 @@ export function buildContext(opts: ContextOptions = {}): Ctx {
     rookegTargets: rookeg,
     deepcalcPuzzles: deepcalcPoolSize(ratingNow),
     tacticsThemes: themes,
-    repertoireLines: repertoireLineCount(),
+    repertoireLines: countOpeningsDue(),
     coachThemes: themes,
     courseSegments: courseCandidates(),
   };

@@ -1,29 +1,25 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Chess } from 'chess.js';
+import type { MasterCollection, MasterFound, MasterOrder, MasterRow, MasterStatus, Understood } from '../../../shared/masters';
+import { hasPage } from '../../../shared/routes';
 import Board from '../components/Board';
 import { api, errText } from '../lib/api';
-import { bottomSide } from '../lib/settings';
+import { bottomSide, moveName } from '../lib/settings';
+import { usePhone } from '../lib/usePhone';
+import { useOver } from '../trainer/useOver';
 import { Button } from '../ui/Button';
-import { Field, Select } from '../ui/Controls';
+import { Select } from '../ui/Controls';
 import EmptyState from '../ui/EmptyState';
 import { Moves, useStepKeys } from '../ui/Moves';
 import { usePageBar } from '../ui/Page';
-import { Sheet } from '../ui/Sheet';
 import Spinner from '../ui/Spinner';
 import StepBar from '../ui/StepBar';
 import { TrainerLayout } from '../ui/TrainerLayout';
+import Analysis from './Analysis';
+import { framesOf, pathText, START_FEN, ucisOf } from './openings/common';
+import './classics.css';
 
-const START_FEN = new Chess().fen();
 const LIMIT = 40;
-
-interface Status { available: boolean; games: number; collections?: number; from?: number; to?: number }
-interface Collection { tag: string; n: number; kind: 'player' | 'opening'; label: string }
-interface GameRow {
-  id: string; white: string; black: string; result: string; event: string; site: string;
-  date: string; year: number | null; eco: string | null; ply: number;
-  whiteElo: number | null; blackElo: number | null;
-}
 interface GameFull {
   id: string; white: string; black: string; result: string; event: string; site: string;
   date: string; year: number | null; round: string | null; eco: string | null;
@@ -31,14 +27,18 @@ interface GameFull {
   san: string[]; legal: boolean; tags: string[];
 }
 
-const KEYS = ['player', 'vs', 'eco', 'yearMin', 'yearMax', 'minElo', 'result', 'maxMoves', 'startsWith', 'tag', 'order'] as const;
-type Filters = Record<typeof KEYS[number], string>;
-const read = (p: URLSearchParams): Filters => Object.fromEntries(KEYS.map((k) => [k, p.get(k) ?? (k === 'order' ? 'elo' : '')])) as Filters;
-const ORDERS = [
-  { value: 'elo', label: 'Strongest players first' }, { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' },
-  { value: 'longest', label: 'Longest first' }, { value: 'shortest', label: 'Shortest first' },
-];
-const RESULTS = [{ value: '', label: 'Any' }, { value: '1-0', label: 'White won' }, { value: '0-1', label: 'Black won' }, { value: '1/2-1/2', label: 'Draw' }];
+const KEYS = ['side', 'result', 'minElo', 'maxMoves', 'order', 'tag'] as const;
+type Key = typeof KEYS[number];
+type Filters = Record<Key, string>;
+const CHOICES: Record<Exclude<Key, 'tag'>, ReadonlyArray<{ value: string; label: string }>> = {
+  side: [{ value: '', label: 'Either colour' }, { value: 'white', label: 'With White' }, { value: 'black', label: 'With Black' }],
+  result: [{ value: '', label: 'Any result' }, { value: '1-0', label: 'White won' }, { value: '0-1', label: 'Black won' }, { value: '1/2-1/2', label: 'Drawn' }],
+  minElo: [{ value: '', label: 'Any rating' }, ...[2200, 2400, 2500, 2600, 2700].map((n) => ({ value: String(n), label: `Both ${n} or more` }))],
+  maxMoves: [{ value: '', label: 'Any length' }, ...[20, 25, 30, 40].map((n) => ({ value: String(n), label: `Up to ${n} moves` }))],
+  order: [{ value: '', label: 'Strongest first' }, { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'shortest', label: 'Shortest first' }, { value: 'longest', label: 'Longest first' }] satisfies ReadonlyArray<{ value: MasterOrder | ''; label: string }>,
+};
+
+const wordsOf = (p: URLSearchParams): string => p.get('q') ?? [p.get('player'), p.get('vs')?.replace(',', ' vs '), p.get('eco'), p.get('startsWith'), p.get('yearMin') || p.get('yearMax') ? `${p.get('yearMin') || '1500'}-${p.get('yearMax') || '2100'}` : ''].filter(Boolean).join(' ');
 
 function movetext(san: string[]): string {
   const out: string[] = [];
@@ -90,173 +90,152 @@ async function copyText(text: string): Promise<boolean> {
   } catch { return false; }
 }
 
-function framesFor(san: string[]): { fen: string; last?: [string, string]; san?: string }[] {
-  const c = new Chess();
-  const frames: { fen: string; last?: [string, string]; san?: string }[] = [{ fen: START_FEN }];
-  for (const s of san) {
-    try {
-      const m = c.move(s);
-      frames.push({ fen: c.fen(), last: [m.from, m.to], san: m.san });
-    } catch { break; }
-  }
-  return frames;
+const known = (s: string | null | undefined): string => (s && s !== '?' ? s : '');
+
+const short = (name: string): string => { const [last, first] = name.split(',').map((x) => x.trim()); return first ? `${first[0]}. ${last}` : last || 'Unknown'; };
+const RESULT: Record<string, string> = { '1-0': 'White won', '0-1': 'Black won', '1/2-1/2': 'Drawn' };
+const title = (s: string): string => s.replace(/(^|[\s-])(\p{L})/gu, (_, a: string, l: string) => a + l.toUpperCase());
+
+function readAs(u: Understood): string {
+  const [a, b] = u.players.map(title);
+  return [
+    a && b ? `${a} against ${b}` : a ?? '',
+    u.opening ? (u.opening.name ? `${a ? 'in the ' : ''}${u.opening.name}` : '') + (u.opening.moves.length ? `${u.opening.name ? ', ' : a ? 'after ' : 'After '}${pathText(u.opening.moves)}` : '') : '',
+    u.eco ? `opening code ${u.eco}` : '',
+    u.years ? (u.years[0] === u.years[1] ? `in ${u.years[0]}` : `from ${u.years[0]} to ${Math.min(u.years[1], new Date().getFullYear())}`) : '',
+  ].filter(Boolean).join(', ');
 }
 
-const withElo = (name: string, elo: number | null) => `${name || 'Unknown'}${elo ? ` (${elo})` : ''}`;
-const known = (s: string | null) => (s && s !== '?' ? s : '');
-
 export default function Classics() {
-  const [params, setParams] = useSearchParams();
-  const query = useMemo(() => read(params), [params]);
-  const page = Math.max(0, Number(params.get('page')) || 0);
-  const gameId = params.get('game');
-  const queryKey = KEYS.map((k) => query[k]).join('|');
-
-  const [status, setStatus] = useState<Status | null>(null);
-  const [down, setDown] = useState<string | null>(null);
-  const [collections, setCollections] = useState<Collection[]>([]);
-  const [form, setForm] = useState<Filters>(query);
-  const [filters, setFilters] = useState(false);
-  const [rows, setRows] = useState<GameRow[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const [game, setGame] = useState<GameFull | null>(null);
-  const [gameErr, setGameErr] = useState(false);
-  const [at, setAt] = useState(0);
-  const [flip, setFlip] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [params, setParams] = useSearchParams(), words = wordsOf(params), gameId = params.get('game');
+  const by = useMemo(() => Object.fromEntries(KEYS.map((k) => [k, params.get(k) ?? ''])) as Filters, [params]);
+  const key = [words, ...KEYS.map((k) => by[k])].join('|');
+  const [status, setStatus] = useState<MasterStatus | null>(null), [down, setDown] = useState<string | null>(null), [collections, setCollections] = useState<MasterCollection[]>([]);
+  const [box, setBox] = useState(words), [found, setFound] = useState<MasterFound | null>(null), [rows, setRows] = useState<MasterRow[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [nonce, again] = useState(0);
+  const [game, setGame] = useState<GameFull | null>(null), [gameErr, setGameErr] = useState(false), [at, setAt] = useState(0), [flip, setFlip] = useState(false), [copied, setCopied] = useState(false);
+  const whole = useOver(), run = useRef(0);
 
   useEffect(() => {
-    api<Status>('/masters/status').then(setStatus).catch((e) => setDown(errText(e)));
-    api<Collection[]>('/masters/collections').then((c) => setCollections(Array.isArray(c) ? c : [])).catch(() => setCollections([]));
+    let timer = 0;
+    const ask = () => { api<MasterStatus>('/masters/status').then((s) => { setStatus(s); setDown(null); if (s.building) timer = window.setTimeout(ask, 10_000); }).catch((e) => setDown(errText(e))); };
+    ask();
+    api<MasterCollection[]>('/masters/collections').then(setCollections).catch(() => {  });
+    return () => window.clearTimeout(timer);
   }, []);
+  const ready = status?.ready;
 
-  useEffect(() => {
-    setForm(query);
-
-    if (!status) return;
-    if (!status.available) { setRows([]); return; }
-    let cancelled = false;
-    const qs = new URLSearchParams({ order: query.order, limit: String(LIMIT), offset: String(page * LIMIT) });
-    for (const k of ['player', 'eco', 'yearMin', 'yearMax', 'minElo', 'result', 'tag'] as const) if (query[k]) qs.set(k, query[k]);
-
-    const two = query.vs.split(',').map((n) => n.trim()).filter(Boolean);
-    if (two.length === 1 && query.player) two.unshift(query.player);
-    if (two.length === 2) qs.set('vs', two.join(','));
-    else if (two.length === 1) qs.set('player', two[0]);
-    if (Number(query.maxMoves) > 0) qs.set('plyMax', String(Number(query.maxMoves) * 2));
-
-    const start = query.startsWith.replace(/\d+\.+/g, ' ').trim();
-    if (start) qs.set('startsWith', start);
-    setBusy(true);
-    api<GameRow[]>(`/masters/search?${qs}`)
-      .then((r) => { if (!cancelled) { setRows(Array.isArray(r) ? r : []); setErr(null); } })
-      .catch(() => { if (!cancelled) { setRows([]); setErr('The games could not be searched. Try again.'); } })
-      .finally(() => { if (!cancelled) setBusy(false); });
-    return () => { cancelled = true; };
-  }, [queryKey, page, status]);
-
-  useEffect(() => {
-    setGame(null); setGameErr(false);
-    if (!gameId) return;
-    let cancelled = false;
-    api<GameFull>(`/masters/game/${encodeURIComponent(gameId)}`)
-      .then((g) => { if (!cancelled) { setGame(g); setAt(0); setFlip(false); setCopied(false); } })
-      .catch(() => { if (!cancelled) setGameErr(true); });
-    return () => { cancelled = true; };
-  }, [gameId]);
-
-  const frames = useMemo(() => framesFor(game?.san ?? []), [game]);
-  const end = frames.length - 1;
-  const cur = frames[Math.min(at, end)];
-  useStepKeys(at, end, setAt, !!game && !filters);
-  const last = (n: string) => n.split(',')[0];
-  usePageBar(game ? `${last(game.white)} against ${last(game.black)}` : null, game ? known(String(game.year ?? '')) : status?.available ? `${status.games.toLocaleString('en-US')} games, ${status.from} to ${status.to}` : null);
-
-  const href = (patch: Record<string, string | null>) => {
-    const q = new URLSearchParams(params);
+  const change = useCallback((patch: Record<string, string | null>, replace = false) => setParams((old) => {
+    const q = new URLSearchParams(old);
     for (const [k, v] of Object.entries(patch)) { if (v) q.set(k, v); else q.delete(k); }
-    return `?${q}`;
-  };
-  const search = (f: Filters) => {
-    const q = new URLSearchParams();
-    for (const k of KEYS) if (f[k].trim() && !(k === 'order' && f[k] === 'elo')) q.set(k, f[k].trim());
-    setFilters(false);
-    setParams(q);
-  };
-  const submit = (e: FormEvent) => { e.preventDefault(); search(form); };
-  const set = (k: keyof Filters) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const extra = KEYS.filter((k) => k !== 'player' && query[k] && !(k === 'order' && query[k] === 'elo')).length;
+    if ('q' in patch) for (const k of ['player', 'vs', 'eco', 'startsWith', 'yearMin', 'yearMax']) q.delete(k);
+    return q;
+  }, { replace }), [setParams]);
 
-  const copyPgn = async () => { if (game) setCopied(await copyText(toPgn(game))); };
+  const wrote = useRef(words);
+  useEffect(() => { if (words !== wrote.current) { wrote.current = words; setBox(words); } }, [words]);
+  useEffect(() => {
+    if (box === wrote.current) return;
+    const timer = window.setTimeout(() => { wrote.current = box.trim(); change({ q: box.trim(), game: null }, true); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [box, change]);
 
+  const search = useCallback((offset: number) => {
+    const me = ++run.current, q = new URLSearchParams({ q: words, limit: String(LIMIT), offset: String(offset) });
+    for (const k of KEYS) if (by[k]) q.set(k, by[k]);
+    setBusy(true);
+    api<MasterFound>(`/masters/search?${q}`, { signal: AbortSignal.timeout(40_000) })
+      .then((r) => { if (me === run.current) { setFound(r); setRows((old) => (offset ? [...old, ...r.games] : r.games)); setErr(null); } })
+      .catch((e) => { if (me === run.current) { setErr(errText(e)); if (!offset) { setRows([]); setFound(null); } } })
+      .finally(() => { if (me === run.current) setBusy(false); });
+  }, [key]);
+  useEffect(() => { search(0); }, [search, ready, nonce]);
+
+  useEffect(() => {
+    setGame(null); setGameErr(false); setAt(0); setCopied(false);
+    if (!gameId) return;
+    let off = false;
+    api<GameFull>(`/masters/game/${encodeURIComponent(gameId)}`).then((g) => { if (!off) setGame(g); }).catch(() => { if (!off) setGameErr(true); });
+    return () => { off = true; };
+  }, [gameId]);
+  const frames = useMemo(() => framesOf(game?.san ?? []), [game]), end = frames.length - 1, cur = frames[Math.min(at, end)];
+  useStepKeys(at, end, setAt, !!game && !whole.over);
+  usePageBar(game ? `${short(game.white)} against ${short(game.black)}` : null, game ? known(String(game.year ?? '')) : status?.available && status.games ? `${status.games.toLocaleString('en-US')} games, ${status.from} to ${status.to}` : null);
+
+  const start = found?.understood.opening?.moves.length ?? 0;
+  useEffect(() => { if (game && start && start < game.san.length) setAt(start); }, [game]);
+
+  const u = found?.understood, asked = u ? readAs(u) : '', side = bottomSide('white'), orientation = flip ? (side === 'white' ? 'black' as const : 'white' as const) : side;
+  const analyse = () => { if (game && !whole.over) whole.open({ fen: START_FEN, line: ucisOf(game.san), side: null, at, orientation }); };
+  const any = KEYS.some((k) => by[k]) || !!words, phone = usePhone(), solo = phone && !!gameId,
+    one = game && (solo || !rows.some((g) => g.id === game.id));
+
+  const last = useRef<string | null>(null);
+  useLayoutEffect(() => { if (gameId) { last.current = gameId; if (phone) window.scrollTo(0, 0); } else if (phone && last.current) document.getElementById(`mg-${last.current}`)?.scrollIntoView({ block: 'center' }); }, [gameId, phone]);
+
+  const open = (g: GameFull): ReactNode => (
+    <div className="mg-open">
+      <p className="ui-muted">{[RESULT[g.result], known(g.event), known(g.site) !== known(g.event) ? known(g.site) : '', known(g.round) && `round ${g.round}`, g.year, g.eco].filter(Boolean).join(', ')}</p>
+      {!g.legal && <p>Some moves of this game could not be read. It stops at the last good one.</p>}
+      <Moves sans={frames.slice(1).map((f) => f.san!)} at={at} onGo={setAt} />
+      <div className="ui-row">
+        <Button variant="plain" size="sm" onClick={analyse}>Open on the analysis board</Button>
+        {hasPage('GuessMove') && g.result !== '1/2-1/2' && g.legal && g.san.length > 24 && <Link className="ui-btn plain sm" to={`/puzzles/guess?game=${encodeURIComponent(g.id)}`}>Guess the moves</Link>}
+        <Button variant="quiet" size="sm" onClick={() => { void copyText(toPgn(g)).then(setCopied); }}>{copied ? 'Copied' : 'Copy the PGN'}</Button>
+      </div>
+    </div>
+  );
   return (
-    <TrainerLayout
-      board={<Board fen={cur?.fen ?? START_FEN} orientation={flip ? (bottomSide('white') === 'white' ? 'black' : 'white') : bottomSide('white')} lastMove={cur?.last} movableColor="none" />}
-      strip={<StepBar at={at} end={end} onGo={game ? setAt : undefined} onFlip={() => setFlip((f) => !f)} />}
-      actions={gameId ? (
-        <><Link className="ui-btn plain" to={href({ game: null })}>Back to the list</Link>
-          {game && <Button variant="quiet" onClick={copyPgn}>{copied ? 'Copied' : 'Copy the PGN'}</Button>}</>
-      ) : (
-        <><Button variant="plain" disabled={page === 0 || busy} onClick={() => setParams(href({ page: page > 1 ? String(page - 1) : null }))}>Back</Button>
-          <Button variant="plain" disabled={(rows?.length ?? 0) < LIMIT || busy} onClick={() => setParams(href({ page: String(page + 1) }))}>More games</Button></>
-      )}
-    >
-      {gameId ? (
-        <>
-          {gameErr && <EmptyState title="This game could not be loaded" body="Go back to the list and pick it again." />}
-          {!game && !gameErr && <Spinner label="Loading the game" />}
-          {game && (
+    <>
+      {whole.over && <Analysis over={{ ...whole.over, onBack: whole.close, onNext: whole.close, nextLabel: 'Back to the games', backLabel: 'Back to the game' }} />}
+      <div className="tr-keep" hidden={!!whole.over}>
+        <TrainerLayout className={`mg${gameId ? '' : ' mg-list'}`}
+          board={<Board fen={cur?.fen ?? START_FEN} orientation={orientation} lastMove={cur?.last} movableColor="none" />}
+          actions={solo && <Button variant="plain" onClick={() => change({ game: null }, true)}>Back to the games</Button>}
+          strip={<><StepBar at={at} end={end} onGo={game ? setAt : undefined} onFlip={() => setFlip((f) => !f)} /><span className="fill" />{game && at > 0 && cur.san && <span className="ui-muted mono">{moveName(cur.san)}</span>}</>}
+        >
+          {!solo && <div className="mg-find">
+            <input type="search" value={box} onChange={(e) => setBox(e.target.value)} placeholder="A player, two players, an opening, moves or years" aria-label="Search the master games" autoComplete="off" spellCheck={false} />
+            <div className="mg-by">
+              {(Object.keys(CHOICES) as Array<Exclude<Key, 'tag'>>).filter((k) => k !== 'side' || by.side || u?.players.length).map((k) => (
+                <Select key={k} label={CHOICES[k][0].label} value={by[k]} options={CHOICES[k]} onChange={(v) => change({ [k]: v, game: null }, true)} />
+              ))}
+              {collections.length > 0 && <Select label="Collections" value={by.tag} options={[{ value: '', label: 'All collections' }, ...collections.map((c) => ({ value: c.tag, label: `${c.label} (${c.n.toLocaleString('en-US')})` }))]} onChange={(v) => change({ tag: v, game: null }, true)} />}
+            </div>
+          </div>}
+          {down && <EmptyState title="The master games could not be loaded" body={down} />}
+          {status && !status.available && <EmptyState title="The master games are not here" body="The file with the games is missing from the data folder." />}
+          {gameId && !game && !gameErr && (solo || !rows.some((g) => g.id === gameId)) && <Spinner label="Loading the game" />}
+          {gameErr && <EmptyState title="This game could not be loaded" body="Pick it again from the list." action={<Button variant="plain" onClick={() => change({ game: null })}>Back to the list</Button>} />}
+          {one && <><p className="ui-prompt">{short(game.white)} against {short(game.black)}</p>{open(game)}</>}
+          {status?.available && !solo && (
             <>
-              <p className="ui-prompt">{withElo(game.white, game.whiteElo)} against {withElo(game.black, game.blackElo)}</p>
-              <p className="ui-muted">{[RESULTS.find((r) => r.value === game.result)?.label, known(game.event), game.site !== game.event ? known(game.site) : '', known(game.round) && `round ${game.round}`, game.year, game.eco].filter(Boolean).join(', ')}</p>
-              {!game.legal && <p>Some moves of this game could not be read. It stops at the last good one.</p>}
-              <Moves sans={frames.slice(1).map((f) => f.san!)} at={at} onGo={setAt} />
+              <p className="ui-muted" role="status">
+                {found && !found.notReady ? (
+                  <>{asked && `${asked.charAt(0).toUpperCase()}${asked.slice(1)}. `}{found.total !== null && `${found.total.toLocaleString('en-US')} ${found.total === 1 ? 'game' : 'games'}`}{u!.left.length > 0 && `${found.total !== null ? '. ' : ''}Nobody and no opening here is called ${u!.left.join(' ')}`}{(found.total !== null || u!.left.length > 0) && '.'}</>
+                ) : '\u00a0'}
+              </p>
+              {!!found?.other.length && <p className="ui-row">{found.other.slice(0, 3).map((o) => <Button key={o.q} variant="plain" size="sm" onClick={() => { setBox(o.q); wrote.current = o.q; change({ q: o.q, game: null }); }}>{o.label}</Button>)}</p>}
+              {found?.notReady && <EmptyState title="The search for openings is not ready yet" body={status.building ? 'It is being made now and takes about a minute. Players, years and collections work already.' : 'It is made once, some minutes after ChessLab starts. Players, years and collections work already.'} />}
+              {err && <EmptyState title="The games could not be searched" body={err} action={<Button variant="plain" onClick={() => again((n) => n + 1)}>Try again</Button>} />}
+              {!found && !err && <Spinner label="Loading the games" />}
+              {found && !found.notReady && !rows.length && !busy && <EmptyState title="No games like that" body="Try only the last name of a player, or fewer choices." action={any ? <Button variant="plain" onClick={() => { setBox(''); wrote.current = ''; setParams({}); }}>Clear all</Button> : undefined} />}
+              <div className={`ui-rows${busy ? ' busy' : ''}`}>
+                {rows.map((g) => (
+                  <div key={g.id} id={`mg-${g.id}`}>
+                    <button type="button" className={`ui-rowlink${g.id === gameId ? ' sel' : ''}`} aria-expanded={g.id === gameId} onClick={() => change({ game: g.id === gameId ? null : g.id }, !!gameId)}>
+                      <span className="name">{short(g.white)}{g.whiteElo ? ` (${g.whiteElo})` : ''} against {short(g.black)}{g.blackElo ? ` (${g.blackElo})` : ''}</span>
+                      <span className="count">{g.result === '1/2-1/2' ? 'draw' : g.result}</span>
+                      <span className="note">{[known(g.event), g.year, `${Math.ceil(g.ply / 2)} moves`].filter(Boolean).join(', ')}</span>
+                    </button>
+                    {g.id === gameId && (game ? open(game) : !gameErr && <Spinner label="Loading the game" />)}
+                  </div>
+                ))}
+              </div>
+              {rows.length > 0 && (found?.total === null ? found.games.length === LIMIT : rows.length < (found?.total ?? 0)) && <p><Button variant="plain" disabled={busy} onClick={() => search(rows.length)}>More games</Button></p>}
             </>
           )}
-        </>
-      ) : (
-        <>
-          <form onSubmit={submit} className="ui-row find-row">
-            <input type="search" className="grow" value={form.player} onChange={set('player')} placeholder="A player, like Capablanca" aria-label="Player" />
-            <Button type="submit">Search</Button>
-            <Button variant="plain" onClick={() => setFilters(true)}>{extra ? `Filters (${extra})` : 'Filters'}</Button>
-          </form>
-          {down && <EmptyState title="The master games could not be loaded" body={down} />}
-          {status && !status.available && <EmptyState title="The master games are not here" body="The file with the games (masters.db) is missing from the data folder." />}
-          {err && <p className="ui-error">{err}</p>}
-          {!rows && <Spinner label="Loading the games" />}
-          {rows && rows.length === 0 && status?.available && !err && <EmptyState title="No games like that" body="Try fewer filters, or only the last name of the player." />}
-          <div className={`ui-rows${busy ? ' busy' : ''}`}>
-            {rows?.map((g) => (
-              <Link key={g.id} className="ui-rowlink" to={href({ game: g.id })}>
-                <span className="name">{withElo(g.white, g.whiteElo)} against {withElo(g.black, g.blackElo)}</span>
-                <span className="count">{g.result === '1/2-1/2' ? 'draw' : g.result}</span>
-                <span className="note">{[known(g.event), g.year, `${Math.ceil(g.ply / 2)} moves`].filter(Boolean).join(', ')}</span>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
-      <Sheet open={filters} title="Filters" onClose={() => setFilters(false)}>
-        <form onSubmit={submit} className="filter-form">
-          <Field label="Player"><input aria-label="Player" value={form.player} onChange={set('player')} placeholder="Capablanca" /></Field>
-          <Field label="Two players"><input aria-label="Two players" value={form.vs} onChange={set('vs')} placeholder="Fischer, Spassky" /></Field>
-          <Field label="First moves"><input aria-label="First moves" value={form.startsWith} onChange={set('startsWith')} placeholder="e4 c6 d4 d5" /></Field>
-          <Field label="Collection">
-            <input aria-label="Collection" list="mg-collections" value={form.tag} onChange={set('tag')} placeholder="players_Capablanca" />
-            <datalist id="mg-collections">{collections.map((c) => <option key={c.tag} value={c.tag}>{`${c.label}, ${c.n.toLocaleString('en-US')} games`}</option>)}</datalist>
-          </Field>
-          <Field label="Opening code" desc="The ECO code, like B12"><input aria-label="Opening code" value={form.eco} onChange={set('eco')} placeholder="B12" /></Field>
-          <Field label="Years"><input aria-label="From year" type="number" value={form.yearMin} onChange={set('yearMin')} placeholder="from" /><input aria-label="To year" type="number" value={form.yearMax} onChange={set('yearMax')} placeholder="to" /></Field>
-          <Field label="Rated at least"><input aria-label="Rated at least" type="number" value={form.minElo} onChange={set('minElo')} placeholder="2500" /></Field>
-          <Field label="At most this many moves"><input aria-label="At most this many moves" type="number" value={form.maxMoves} onChange={set('maxMoves')} placeholder="30" /></Field>
-          <Field label="Result"><Select label="Result" value={form.result} options={RESULTS} onChange={(v) => setForm((f) => ({ ...f, result: v }))} /></Field>
-          <Field label="Order"><Select label="Order" value={form.order} options={ORDERS} onChange={(v) => setForm((f) => ({ ...f, order: v }))} /></Field>
-          <div className="ui-row"><Button type="submit">Search</Button><Button variant="quiet" onClick={() => search(read(new URLSearchParams()))}>Clear all</Button></div>
-        </form>
-      </Sheet>
-    </TrainerLayout>
+        </TrainerLayout>
+      </div>
+    </>
   );
 }

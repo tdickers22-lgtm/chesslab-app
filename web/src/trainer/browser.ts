@@ -52,6 +52,9 @@ export function useTrainer(report: TrainerDeps['report'], own: Partial<TrainerDe
     report: (task, a) => { (a.ok ? sfx.success : sfx.error)(); tell.current(task, a); },
     guess: () => pref('calc.replies') === 'guess',
     reply: ({ fen, uci }) => api('/modes/reply', { json: { fen, uci }, signal: AbortSignal.timeout(15_000) }),
+    play: (q) => api('/tablebase/play', { json: q, signal: AbortSignal.timeout(30_000) }),
+    line: async (q) => (await api<{ moves: string[] }>('/tablebase/line', { json: q, signal: AbortSignal.timeout(30_000) })).moves,
+    matesToo: () => pref('endgames.stopAtMate') === 'play',
     later, now: () => Date.now(), acceptGood: () => pref('puzzles.acceptGood'), showWhy: () => pref('puzzles.onWrong') === 'why',
     ...own,
   });

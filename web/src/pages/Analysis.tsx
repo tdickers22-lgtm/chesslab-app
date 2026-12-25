@@ -51,7 +51,8 @@ export interface OverPuzzle {
   orientation: 'white' | 'black';
   onBack: () => void;
   onNext: () => void;
-  nextLabel: string;
+
+  nextLabel?: string;
 
   backLabel?: string;
 }
@@ -328,7 +329,7 @@ export default function Analysis({ over }: { over?: OverPuzzle } = {}) {
       </>}
       actions={over ? <>
         <Button onClick={over.onBack}>{over.backLabel ?? 'Back to the puzzle'}</Button>
-        <Button variant="plain" className="end" onClick={over.onNext}>{over.nextLabel}</Button>
+        {over.nextLabel && <Button variant="plain" className="end" onClick={over.onNext}>{over.nextLabel}</Button>}
       </> : <>
         {engineButton}
         {coachButton}
@@ -388,7 +389,7 @@ export default function Analysis({ over }: { over?: OverPuzzle } = {}) {
         <Button variant="plain" size="sm" onClick={copyFen} aria-live="polite">{copied === 'copied' ? 'Copied' : copied === 'selected' ? 'Selected, now copy it' : 'Copy the position'}</Button>
         {!over && <Button variant="quiet" size="sm" onClick={() => loadFen(START_FEN)}>Start position</Button>}
       </div>
-      {over && <div className="tl-foot"><p className="keys">A or Esc back to the puzzle, N next, arrow keys step, F flip</p></div>}
+      {over && <div className="tl-foot"><p className="keys">A or Esc back, N next, arrow keys step, F flip</p></div>}
     </TrainerLayout>
   );
 }

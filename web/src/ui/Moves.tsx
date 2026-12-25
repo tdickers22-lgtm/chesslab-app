@@ -6,12 +6,12 @@ export function lineText(sans: string[], upto = sans.length): string {
   return sans.slice(0, upto).map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}.${moveName(s)}` : moveName(s))).join(' ');
 }
 
-export function Moves({ sans, at, onGo, marked }: { sans: string[]; at: number; onGo: (at: number) => void; marked?: (i: number) => boolean }) {
+export function Moves({ sans, at, onGo, marked, first = 0 }: { sans: string[]; at: number; onGo: (at: number) => void; marked?: (i: number) => boolean; first?: number }) {
   return (
     <div className="ui-moves">
       {sans.map((s, i) => (
         <span key={i} className="mv">
-          {i % 2 === 0 && <span className="no">{i / 2 + 1}.</span>}
+          {(i === 0 || (first + i) % 2 === 0) && <span className="no">{Math.floor((first + i) / 2) + 1}{(first + i) % 2 ? '...' : '.'}</span>}
           <button type="button" className={`${i === at - 1 ? 'cur' : ''}${marked?.(i) ? ' marked' : ''}`} aria-current={i === at - 1 || undefined} onClick={() => onGo(i + 1)}>{moveName(s)}</button>
         </span>
       ))}

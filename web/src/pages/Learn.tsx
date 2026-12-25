@@ -9,6 +9,8 @@ import EmptyState from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { Row, Rows } from '../ui/Row';
 import Spinner from '../ui/Spinner';
+import { lastRead } from './books/now';
+import { useShelf } from './books/useShelf';
 
 interface Step { id: string; title: string; summary: string; lessons: number; done: number; nextLesson: { id: string; title: string; minutes: number } | null; exam?: { passed: boolean; best: number; attempts: number } | null }
 interface Plan {
@@ -29,7 +31,7 @@ export default function Learn() {
   const [plan, setPlan] = useState<Plan | null>(null), [error, setError] = useState(false), [last] = useState(kept);
   const load = () => { setError(false); api<Plan>('/courses/plan', { priority: 'high' }).then((p) => { setPlan(p); try { localStorage.setItem(KEPT, JSON.stringify({ path: p.path, library: p.library })); } catch {  } }).catch(() => setError(true)); };
   useEffect(load, []);
-  const { resume, next } = plan ?? {};
+  const { resume, next } = plan ?? {}, reading = lastRead(useShelf().places);
   const step = resume ? { course: resume.courseTitle, title: resume.title, to: lessonUrl(resume.courseId, resume.lessonId), again: true, note: resume.step ? `Step ${resume.step + 1}` : '' }
     : next?.nextLesson ? { course: next.title, title: next.nextLesson.title, to: lessonUrl(next.id, next.nextLesson.id), again: false, note: `About ${next.nextLesson.minutes} minutes` } : null;
   const list: List | null = plan ?? (error ? null : last);
@@ -48,7 +50,7 @@ export default function Learn() {
         </section>
       )}
       <h2>Read and look up</h2>
-      <Rows>{hubPages('learn').map((r) => <Row key={r.path} to={r.path} name={r.label} note={r.description} />)}</Rows>
+      <Rows>{hubPages('learn').map((r) => <Row key={r.path} to={r.path} name={r.label} note={r.path === '/books' && reading ? `You are on page ${reading.place.page} of ${reading.book.title}` : r.description} />)}</Rows>
       {list && (
         <>
           <h2>Courses</h2>

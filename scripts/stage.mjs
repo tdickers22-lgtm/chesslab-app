@@ -69,4 +69,7 @@ if (!WIN) { fs.chmodSync(engine, 0o755); fs.chmodSync('stage/node/node' + (platf
 if (process.env.CHESSLAB_SEED) fs.cpSync(process.env.CHESSLAB_SEED, 'stage/seed', { recursive: true });
 else unpack(await download(V.content), 'stage/seed');
 if (fs.existsSync('stage/seed/books')) { fs.cpSync('stage/seed/books', 'stage/chesslab/web/dist/books', { recursive: true }); fs.rmSync('stage/seed/books', { recursive: true }); }
+// a book of the shelf without its files would be a dead link, and none may go out without its licence
+const missing = JSON.parse(fs.readFileSync('web/src/pages/books/shelf.json', 'utf8')).flatMap((slug) => ['pdf', 'jpg', 'licence.json'].map((x) => `${slug}.${x}`)).filter((f) => !fs.existsSync(`stage/chesslab/web/dist/books/${f}`));
+if (missing.length) throw new Error(`the content package is older than the shelf, these are missing: ${missing.join(', ')}`);
 console.log(`stage is ready for ${key}`);

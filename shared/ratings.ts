@@ -1,3 +1,4 @@
+import { DECKS, ENDGAME_GROUPS, pagesOf } from './endgames';
 import edition from './edition.json';
 import { THEME_GROUPS } from './puzzleThemes';
 import { themeTags, type PuzzleSet } from './puzzleSet';
@@ -47,20 +48,12 @@ const ALL_SECTIONS: readonly Section[] = [
   s('puzzles', 'guess', 'Guess the move', '/puzzles/guess'),
 
   s('endgames', 'endgame', 'Endgames', '/endgames'),
-  s('endgames', 'endgame.pawn', 'Pawn endings', set('pawnEndgame'), 'endgame'),
-  s('endgames', 'endgame.opposition', 'Opposition', '/endgames/opposition', 'endgame.pawn'),
-  s('endgames', 'endgame.shouldering', 'Shouldering', '/endgames/shouldering', 'endgame.pawn'),
-  s('endgames', 'endgame.rook', 'Rook endings', set('rookEndgame'), 'endgame'),
-  s('endgames', 'endgame.lucena', 'Lucena', '/endgames/lucena', 'endgame.rook'),
-  s('endgames', 'endgame.philidor', 'Philidor', '/endgames/philidor', 'endgame.rook'),
-  s('endgames', 'endgame.rook-v-pawn', 'Rook against a pawn', '/endgames/rook-v-pawn', 'endgame.rook'),
-  s('endgames', 'endgame.minor', 'Bishop and knight endings', set('bishopEndgame,knightEndgame'), 'endgame'),
-  s('endgames', 'endgame.queen', 'Queen endings', set('queenEndgame,queenRookEndgame'), 'endgame'),
-  s('endgames', 'endgame.mates', 'Mates in the endgame', set('endgame~mate'), 'endgame'),
-  s('endgames', 'endgame.wins', 'Wins you let slip', '/endgames/wins', 'endgame'),
-  s('endgames', 'endgame.draws', 'Draws you let slip', '/endgames/draws', 'endgame'),
-  s('endgames', 'endgame.convert', 'Convert an advantage', '/endgames/convert', 'endgame'),
-  s('endgames', 'endgame.master', 'Master endings', '/endgames/master', 'endgame'),
+
+  ...ENDGAME_GROUPS.flatMap((g) => [
+    s('endgames', `endgame.${g.id}`, g.label, `/endgames/${g.id}`, 'endgame'),
+    ...pagesOf(g.id).map((f) => s('endgames', f.section, f.label, `/endgames/${f.id}`, f.kind && f.section.split('.').length > 2 ? f.section.split('.').slice(0, 2).join('.') : `endgame.${g.id}`)),
+  ]),
+  ...DECKS.map((d) => s('endgames', `endgame.${d.id}`, d.label, `/endgames/${d.id}`, 'endgame')),
 
   s('openings', 'openings', 'Openings', '/openings'),
   s('openings', 'openings.white', 'Openings as White', '/openings', 'openings'),
@@ -81,7 +74,27 @@ const ALL_SECTIONS: readonly Section[] = [
 
 export const SECTIONS: readonly Section[] = ALL_SECTIONS.filter((x) => !(edition.absent as string[]).includes(x.to ?? ''));
 const BY_ID = new Map(SECTIONS.map((x) => [x.id, x]));
-export const sectionById = (id: string): Section | undefined => BY_ID.get(id);
+
+const OPENING_LINE = /^openings\.(white|black)\.([^.\s]+)(?:\.([^.\s]+))?$/;
+const lineWord = (name: string): string => name.replace(/\./g, '').trim().replace(/\s+/g, '_');
+export function openingSection(color: 'white' | 'black', family?: string | null, variation?: string | null): string {
+  return ['openings', color, ...(family ? [lineWord(family), ...(variation ? [lineWord(variation)] : [])] : [])].join('.');
+}
+function openingLine(id: string): Section | undefined {
+  const m = OPENING_LINE.exec(id);
+  if (!m) return undefined;
+  const [, color, family, variation] = m;
+  return {
+    id, group: 'openings', label: (variation ?? family).replace(/_/g, ' '), parent: variation ? `openings.${color}.${family}` : `openings.${color}`,
+    to: `/openings?color=${color}&line=${encodeURIComponent(variation ? `${family}.${variation}` : family)}`,
+  };
+}
+export const sectionById = (id: string): Section | undefined => BY_ID.get(id) ?? openingLine(id);
+
+export function sectionsWith(ids: Iterable<string>): Section[] {
+  const own = [...ids].filter((id) => !BY_ID.has(id)).map((id) => openingLine(id)).filter((x): x is Section => !!x).sort((a, b) => (a.id < b.id ? -1 : 1));
+  return own.length ? SECTIONS.flatMap((x) => [x, ...own.filter((o) => o.id.startsWith(`${x.id}.`) && (x.id === 'openings.white' || x.id === 'openings.black'))]) : [...SECTIONS];
+}
 
 export const SECTION_GROUPS: ReadonlyArray<{ id: SectionGroup; label: string }> = [
   { id: 'puzzles', label: 'Puzzles' }, { id: 'endgames', label: 'Endgames' }, { id: 'openings', label: 'Openings' },
@@ -89,7 +102,10 @@ export const SECTION_GROUPS: ReadonlyArray<{ id: SectionGroup; label: string }> 
 ];
 
 const ROWS: Readonly<Record<string, string | ReadonlyArray<{ id: string; label: string }>>> = {
-  '/puzzles/build': 'standard', '/endgames/mixed': 'endgame', '/puzzles?theme=endgame': 'endgame', '/openings?s=problems': 'openings', '/openings?s=left': 'openings',
+  '/puzzles/build': 'standard', '/endgames/mixed': 'endgame', '/puzzles?theme=endgame': 'endgame',
+  '/puzzles?theme=pawnEndgame': 'endgame.pawn', '/puzzles?theme=rookEndgame': 'endgame.rook', '/puzzles?theme=bishopEndgame,knightEndgame': 'endgame.minor',
+  '/puzzles?theme=queenEndgame,queenRookEndgame': 'endgame.queen', '/puzzles?theme=endgame~mate': 'endgame.mates', '/puzzles?theme=endgame~masterVsMaster': 'endgame.master',
+  '/openings?s=problems': 'openings', '/openings?s=left': 'openings',
   '/openings?s=lines': [{ id: 'openings.white', label: 'White' }, { id: 'openings.black', label: 'Black' }],
 };
 
@@ -98,7 +114,7 @@ export const rowSection = (to: string): string | ReadonlyArray<{ id: string; lab
 
 export function withParents(id: string): string[] {
   const out: string[] = [];
-  for (let at: string | null | undefined = id; at && !out.includes(at); at = BY_ID.get(at)?.parent) out.push(at);
+  for (let at: string | null | undefined = id; at && !out.includes(at); at = sectionById(at)?.parent) out.push(at);
   return out;
 }
 
@@ -140,9 +156,12 @@ export function levelOfSet(x: PuzzleSet): string {
 }
 
 export const SURE_RD = 110;
-export interface Rating { rating: number; rd: number; n: number }
 
-export const ratingText = (r: Rating | null | undefined): string => (!r || !r.n ? 'Not started' : `${Math.round(r.rating)}${r.rd < SURE_RD ? '' : '?'}`);
+export const SURE_N = 5;
+export interface Rating { rating: number; rd: number; n: number }
+export const sure = (r: Rating): boolean => r.rd < SURE_RD && r.n >= SURE_N;
+
+export const ratingText = (r: Rating | null | undefined): string => (!r || !r.n ? 'Not started' : `${Math.round(r.rating)}${sure(r) ? '' : '?'}`);
 
 export interface Moved { section: string; before: number; after: number; rd: number; n: number }
 export const changeText = (m: Pick<Moved, 'before' | 'after'>): string => { const d = Math.round(m.after) - Math.round(m.before); return d > 0 ? `+${d}` : d < 0 ? `-${-d}` : '0'; };

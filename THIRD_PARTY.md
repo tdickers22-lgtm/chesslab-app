@@ -16,16 +16,22 @@ ChessLab itself is free software under the GNU GPL, version 3 (see LICENSE). Its
 
 ## Books in the app
 
-The files are unchanged. Old texts are in the public domain in the United States.
+The Chessage and Wikibooks files are unchanged and free of charge. Old texts are in the public domain in the United States. Each book has a licence file beside it (`web/dist/books/<book>.licence.json`): where it comes from, its licence line word for word, who wrote it and the SHA-256 of the file.
 
 | Book | Edition | Licence of the new material |
 |---|---|---|
-| Capablanca, Chess Fundamentals | lordlinks, 2021 | CC0 |
-| Berger, Theory and Practice of Endgames | Chessage, archive.org/details/chessage-theory-and-practice-of-endgames | CC BY-NC-ND 4.0 |
-| Lasker, Manual of Chess | Chessage, archive.org/details/chessage-laskers-manual-of-chess | CC BY-NC-ND 4.0 |
-| Hastings 1895 | Chessage, archive.org/details/chessage-hastings-1895 | CC BY-NC-ND 4.0 |
-| New York 1924 | Chessage, archive.org | CC BY-NC-ND 4.0 |
-| Chess, Wikibooks | commons.wikimedia.org/wiki/File:Chess.pdf | CC BY-SA 3.0 |
 | Pawn Plans | ChessLab | GPL 3, like the app |
+| Capablanca, Chess Fundamentals | lordlinks, 2021, github.com/lordlinks/Chess_Fundamentals. The 1934 preface is left out | CC0 |
+| Berger, Theory and Practice of Endgames | Chessage, archive.org/details/chessage-theory-and-practice-of-endgames | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Lasker, Manual of Chess | Chessage, archive.org/details/chessage-laskers-manual-of-chess | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Nimzowitsch, My System | Chessage, archive.org/details/chessage-my-system | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Tarrasch, Three Hundred Chess Games | Chessage, archive.org/details/chessage-three-hundred-chess-games | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Capablanca, My Chess Career | Chessage, archive.org/details/chessage-my-chess-career | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Kling and Horwitz, Chess Studies | Chessage, archive.org/details/chessage-chess-studies | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Lasker, Common Sense in Chess | Chessage, archive.org/details/chessage-common-sense-in-chess | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Marshall, Chess Swindles | Chessage, archive.org/details/chessage-chess-swindles | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Hastings 1895 | Chessage, archive.org/details/chessage-hastings-1895 | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| New York 1924 | Chessage, archive.org/details/chessage-new-york-1924 | © 2026 Chessage, CC BY-NC-ND 4.0 |
+| Chess, Wikibooks | commons.wikimedia.org/wiki/File:Chess.pdf. The contributors are named on page 77 | CC BY-SA 3.0 |
 
 ChessLab is free of charge and not connected to chess.com or Lichess.

@@ -55,12 +55,20 @@ export interface TrainerViewProps {
 
   noHint?: boolean;
 
+  early?: boolean;
+
+  noun?: string;
+
+  verb?: string | null;
+
+  ask?: string;
+
   arrows?: ReadonlyArray<{ orig: string; dest?: string; brush: string }>;
 
   veil?: { fen: string | null; last?: [string, string]; lift?: boolean };
 }
 
-export default function TrainerView({ t, s, loading, prompt, about, head, outcome, source, foot, onNext, nextLabel = 'Next', autoNext = 0, more, children, answers, noHint, arrows, veil, skip = true }: TrainerViewProps) {
+export default function TrainerView({ t, s, loading, prompt, about, head, outcome, source, foot, onNext, nextLabel = 'Next', autoNext = 0, more, children, answers, noHint, arrows, veil, skip = true, early, noun = 'puzzle', verb = 'Solved', ask = 'Why does this work?' }: TrainerViewProps) {
   const his = usePrefs(), phone = usePhone(), unsent = useUnsent();
   const [flip, setFlip] = useState(false);
   const [lines, setLines] = useState(false);
@@ -97,8 +105,11 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
   }, [left]);
 
   const settled = decided && !loading && (done || s.phase === 'replied' || s.phase === 'solving');
+  const solving = s.phase === 'solving' || s.phase === 'guess';
   const analyse = () => {
-    const o = settled && !over ? overPuzzle(t.get(), side) : null;
+    if (over || loading || (!settled && !(early && solving))) return;
+    if (early) t.helped();
+    const o = overPuzzle(t.get(), side);
     if (!o) return;
     setLeft(null); setPlaying(null); setPreview(null);
     open(o);
@@ -123,7 +134,6 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
   }, [t]);
 
   useEffect(() => { setNo(null); }, [fen]);
-  const solving = s.phase === 'solving' || s.phase === 'guess';
   const veiled = !!veil && !veil.lift && !done && !s.showing && s.phase !== 'replied' && s.phase !== 'empty';
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
@@ -132,7 +142,7 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const does: Record<string, (() => void) | undefined> = {
       n: loading || (!skip && !decided) ? undefined : onNext, h: solving && !loading && !answers && !noHint ? () => { void t.hint(); } : undefined, r: decided && !loading ? () => t.tryAgain() : undefined,
-      a: settled ? analyse : undefined,
+      a: settled || (early && solving) ? analyse : undefined,
 
       ArrowLeft: veiled ? undefined : () => go(s.view - 1), ArrowRight: veiled ? undefined : () => go(s.view + 1),
     };
@@ -155,18 +165,20 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
     if (!base) return null;
     const line: string[] = [];
     let f = base;
+    const first = s.task?.setup && s.frames.length > 1 ? 1 : 0;
+    if (s.task?.play) return { target: { mode: 'position' as const, fen: base, line: s.frames.slice(first + 1, first + 9).map((x) => x.san!) }, chip: { positionFen: base } };
     for (const u of s.task?.line ?? []) { const m = played(f, u); if (!m) break; line.push(m.san); f = m.fen; }
     return { target: { mode: 'position' as const, fen: base, line }, chip: { positionFen: base } };
-  }, [base, s.task]);
+  }, [base, s.task, s.task?.play ? s.frames : null]);
 
-  const title = !done ? s.said?.title : s.again ? (s.retry ? 'Solved this time' : 'Solved with a hint') : s.result === 'solved' && !s.retry ? 'Solved' : s.said?.title;
+  const title = !done || !verb ? s.said?.title : s.again ? (s.retry ? `${verb} this time` : `${verb} with a hint`) : s.result === 'solved' && !s.retry ? verb : s.said?.title;
   const body = done ? [title !== s.said?.title && s.said ? `${s.said.title}.` : '', s.said?.body].filter(Boolean).join(' ') : s.said?.body;
   const tone = done ? ((s.result === 'solved' && !s.retry) || s.again ? 'right' : s.said?.tone) : s.said?.tone;
   const off = !!s.side && done;
 
   return (
     <>
-    {over && <Analysis over={{ ...over, onBack: close, onNext: () => { close(); onNext(); }, nextLabel }} />}
+    {over && <Analysis over={{ ...over, onBack: close, onNext: () => { close(); onNext(); }, nextLabel: s.result === null || s.phase === 'solving' ? 'Skip' : nextLabel, backLabel: `Back to the ${noun}` }} />}
     <div className="tr-keep" hidden={!!over}>
     <TrainerLayout
       flatEval={phone}
@@ -184,7 +196,7 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
         <>
           <StepBar at={s.view} end={last} onGo={all.length > 1 && s.phase !== 'setup' && !veiled ? go : undefined} onFlip={() => setFlip((f) => !f)} />
           <span className="fill" />
-          {off ? <Button variant="quiet" size="sm" onClick={() => t.back()}>Back to the puzzle</Button>
+          {off ? <Button variant="quiet" size="sm" onClick={() => t.back()}>Back to the {noun}</Button>
             : at?.san && s.phase !== 'setup' && <span className="ui-muted mono">{moveName(at.san)}</span>}
         </>
       )}
@@ -201,7 +213,7 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
             </>
           )}
           {more}
-          {decided && <Button variant="plain" onClick={analyse} disabled={!settled}>Analysis</Button>}
+          {(decided || early) && <Button variant="plain" onClick={analyse} disabled={!settled && !(early && solving)}>Analysis</Button>}
           <Button variant={done ? 'main' : 'plain'} className="end" onClick={onNext} disabled={!!loading || (!skip && !decided)}>
             {!decided && skip && !loading ? 'Skip' : nextLabel}{left !== null ? ` in ${left}` : ''}
           </Button>
@@ -222,7 +234,7 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
       {!loading && decided && outcome}
       {done && (
         <div className="ui-row">
-          {!why && <Button variant="plain" onClick={() => setWhy({ nonce: Date.now() })}>Why does this work?</Button>}
+          {!why && <Button variant="plain" onClick={() => setWhy({ nonce: Date.now() })}>{ask}</Button>}
           {!lines && <Button variant="plain" onClick={() => setLines(true)}>Engine lines</Button>}
         </div>
       )}
@@ -231,7 +243,7 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
           onPlay={(u) => play(fen, u)} onPreview={setPreview} extra={<Button variant="quiet" size="sm" onClick={() => setLines(false)}>Hide</Button>} />
       )}
       {done && why && coach && (
-        <CoachChat className="tr-coach" target={coach.target} chip={coach.chip} pending={{ question: 'Why does this work?', nonce: why.nonce }}
+        <CoachChat className="tr-coach" target={coach.target} chip={coach.chip} pending={{ question: ask, nonce: why.nonce }}
           onPlayLine={(r: BoundRun) => play(r.fromFen, r.uci)} onPreviewLine={(r) => setPreview(r?.uci ?? null)}
           intro="The Coach looks at this position with Stockfish. Every sentence is checked before you see it." />
       )}

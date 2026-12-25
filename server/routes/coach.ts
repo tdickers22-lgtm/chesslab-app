@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'http';
 import { db } from '../db/index';
+import { nextSpar } from '../repertoire/problems';
 import { CoachSession, currentCoachElo, coachRecord, coachElos, TIME_CONTROLS, DEFAULT_TC } from '../coach/coach';
 
 const router = Router();
@@ -24,7 +25,7 @@ router.get('/summary', (_req, res) => {
       analyzed: r.analyzed,
     }));
   const timeControls = Object.entries(TIME_CONTROLS).map(([id, t]) => ({ id, label: t.label, base: t.base, inc: t.inc }));
-  res.json({ elo: Math.round(currentCoachElo()), elos: coachElos(), defaultTc: DEFAULT_TC, timeControls, record, recent });
+  res.json({ elo: Math.round(currentCoachElo()), elos: coachElos(), defaultTc: DEFAULT_TC, timeControls, record, recent, opening: nextSpar() });
 });
 
 export function coachWsHandler(ws: WebSocket, _req: IncomingMessage) {

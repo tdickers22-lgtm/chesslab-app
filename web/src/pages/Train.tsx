@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ENDGAME_GROUPS } from '../../../shared/endgames';
 import { evenShare, type Share } from '../../../shared/modes';
 import { parseSet } from '../../../shared/puzzleSet';
 import { levelOfSet, ratingText, rowSection } from '../../../shared/ratings';
@@ -35,7 +37,10 @@ export default function Train() {
     return <Row key={to} to={to} name={name} note={waiting[to] ? `${note}. ${waiting[to]}` : note} count={s && all && (Array.isArray(s) ? (s.some((x) => all.get(x.id)?.n) ? s : []).map((x) => `${x.label} ${ratingText(all.get(x.id))}`).join(', ') || ratingText(undefined) : <RatingNumber id={s as string} />)} />;
   };
   const row = (r: RouteEntry) => one(r.path, r.label, r.description), place = (p: Place) => one(p.to, p.label, p.hint);
-  const places = (g: Place['group']) => PLACES.filter((p) => p.group === g).map(place);
+  const places = (g: Place['group']) => PLACES.filter((p) => p.group === g && !p.one).map(place);
+
+  const kinds = (g: string) => <p key={`k${g}`} className="tr-kinds">{PLACES.filter((p) => p.one === g).map((p, i) => <Fragment key={p.to}>{i > 0 && ', '}<Link to={p.to}>{p.label}</Link></Fragment>)}</p>;
+  const endings = PLACES.filter((p) => p.group === 'endgames' && !p.one).flatMap((p) => { const g = ENDGAME_GROUPS.find((x) => p.to === `/endgames/${x.id}`); return g ? [place(p), kinds(g.id)] : [place(p)]; });
   return (
     <Page wide>
       <BarActions><ButtonLink variant="quiet" size="sm" to={RATINGS_PATH}>Ratings</ButtonLink></BarActions>
@@ -47,7 +52,7 @@ export default function Train() {
         <section aria-labelledby="tr-p"><h2 id="tr-p">Puzzles</h2><Rows>{pages.filter((r) => r.group === 'puzzles').map(row)}</Rows>
           {!!t?.sets?.length && <><h2>Your sets</h2><Rows>{t.sets.map((s) => <Row key={s.id} to={`/puzzles?${s.spec}`} name={s.name} count={<RatingNumber id={levelOfSet(parseSet(new URLSearchParams(s.spec)))} />} />)}</Rows></>}</section>
         <section aria-labelledby="tr-e">
-          <h2 id="tr-e">Endgames</h2><Rows>{pages.filter((r) => r.group === 'endgames').map(row)}{places('endgames')}</Rows>
+          <h2 id="tr-e">Endgames</h2><Rows>{pages.filter((r) => r.group === 'endgames').map(row)}{endings}</Rows>
         </section>
         <section aria-labelledby="tr-o">
           <h2 id="tr-o">Openings</h2><Rows>{pages.filter((r) => r.group === 'openings').map(row)}{places('openings')}</Rows>

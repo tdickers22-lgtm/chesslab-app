@@ -7,6 +7,7 @@ import { useStudyBusy } from '../lib/studyTracker';
 import { themeName } from '../../../shared/puzzleThemes';
 import { Button, ButtonLink } from '../ui/Button';
 import { na, Row, Rows } from '../ui/Row';
+import { lineText } from '../ui/Moves';
 import { StepBar } from '../ui/StepBar';
 import { Segmented } from '../ui/Tabs';
 import TrainerLayout from '../ui/TrainerLayout';
@@ -27,6 +28,8 @@ interface Summary {
     id: number; gameRef: string; ts: number; color: string; result: string;
     engineElo: number; targetThemes: string[]; plies: number; analyzed: number;
   }[];
+
+  opening?: { name: string; path: string[]; color: 'white' | 'black' } | null;
 }
 
 interface GameOverMsg {
@@ -350,6 +353,7 @@ export default function Coach() {
       {!inGame && (
         <>
           <p className="ui-prompt">Play Stockfish at {shownElo ?? 'your level'}.</p>
+          {summary?.opening && <p role="status">The next game starts with {summary.opening.name ? `the ${summary.opening.name.replace(/^The /, '')}` : 'one of your problem lines'}, {lineText(summary.opening.path)}. You have {summary.opening.color === 'white' ? 'White' : 'Black'}.</p>}
           <p>You take White and Black in turn. It gets a little stronger when you win and weaker when you lose, and it steers the game towards what you need to practise.</p>
           {setup}
           {!!record?.n && <p className="kv"><span>Won <b>{record.w}</b></span><span>Drawn <b>{record.d}</b></span><span>Lost <b>{record.l}</b></span></p>}

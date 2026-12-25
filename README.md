@@ -22,7 +22,9 @@ Then type your chess.com name. There is no password and no account.
 - Your own mistakes as puzzles that come back until they stick
 - More than 500,000 Lichess puzzles by theme, Rush, calculation, blindfold and board vision
 - A rating for every kind of training
-- Endgames, openings, lessons and free classic books
+- Openings: your own lines, built from the games you play, with a drill, the lines you do badly in and the games where you left them
+- Endgames: 44 kinds with more than 9,000 positions, played out to the end
+- Lessons, and 13 free classic books with a board beside the page
 - Play against the engine, and an analysis board one click away
 
 Everything stays on your computer. ChessLab asks chess.com for your public games and Lichess for some endgame answers. If you connect an AI account, your questions go there. Nothing else.

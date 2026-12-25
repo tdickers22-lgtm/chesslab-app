@@ -1,3 +1,4 @@
+import { DECKS, ENDGAME_GROUPS, pagesOf, type EndgameGroup } from './endgames';
 import edition from './edition.json';
 import type { StudyMode } from './study';
 import type { PrefSection } from './prefs';
@@ -188,34 +189,26 @@ export const LEGACY_REDIRECTS: readonly LegacyRedirect[] = [
   { from: '/classics', to: '/master-games' },
 ];
 
-export interface Place { label: string; to: string; hint: string; hub: HubId; group?: TrainGroup | 'practical'; words?: string }
+export interface Place {
+  label: string; to: string; hint: string; hub: HubId; group?: TrainGroup | 'practical'; words?: string;
 
-export const ENDGAME_FAMILIES: ReadonlyArray<{ id: string; label: string; hint: string; words?: string }> = [
-  { id: 'mixed', label: 'Mixed endings', hint: 'All kinds, shuffled', words: 'random' },
-  { id: 'lucena', label: 'Lucena', hint: 'Rook and pawn: build the bridge and win', words: 'rook endgame bridge win' },
-  { id: 'philidor', label: 'Philidor', hint: 'Rook against rook and pawn: hold the draw', words: 'rook endgame third rank draw' },
-  { id: 'rook-v-pawn', label: 'Rook against a pawn', hint: 'Stop the passed pawn', words: 'rook endgame' },
-  { id: 'opposition', label: 'Opposition', hint: 'King and pawn: win the key squares', words: 'king pawn endgame' },
-  { id: 'shouldering', label: 'Shouldering', hint: 'King and pawn: keep the other king away', words: 'king pawn endgame' },
-];
-
-export const PRACTICAL_DECKS: ReadonlyArray<{ id: string; label: string; hint: string; words?: string }> = [
-  { id: 'wins', label: 'Wins you let slip', hint: 'Winning endings from your own games', words: 'my endgames own thrown' },
-  { id: 'draws', label: 'Draws you let slip', hint: 'Endings you could have held', words: 'my endgames own thrown' },
-  { id: 'convert', label: 'Convert an advantage', hint: 'You were winning. Win it against Stockfish', words: 'winning conversion advantage technique' },
-  { id: 'master', label: 'Master endings', hint: 'Endgame puzzles from games between titled players', words: 'grandmaster endgame' },
-];
+  one?: EndgameGroup;
+}
 
 export const PLACES: readonly Place[] = [
   { label: 'Friends', to: '/games?kind=friends', hint: 'Unrated games against people', hub: 'games', words: 'friend friendly casual unrated' },
   { label: 'Bots', to: '/games?kind=bots', hint: 'Games against computers', hub: 'games', words: 'bot computer engine spar' },
   { label: 'Import', to: '/games?import=1', hint: 'Paste a PGN, a link or a bot game', hub: 'games', words: 'import games pgn paste upload add lichess link' },
-  ...ENDGAME_FAMILIES.map((f) => ({ label: f.label, to: `/endgames/${f.id}`, hint: f.hint, hub: 'train' as HubId, group: 'endgames' as const, words: f.words })),
-  ...PRACTICAL_DECKS.map((f) => ({ label: f.label, to: `/endgames/${f.id}`, hint: f.hint, hub: 'train' as HubId, group: 'practical' as const, words: f.words })),
+  { label: 'Mixed endings', to: '/endgames/mixed', hint: 'All kinds, shuffled. It does not say which', hub: 'train', group: 'endgames', words: 'random' },
+  ...ENDGAME_GROUPS.map((g): Place => ({ label: g.label, to: `/endgames/${g.id}`, hint: g.hint, hub: 'train', group: 'endgames', words: g.words })),
+  ...ENDGAME_GROUPS.flatMap((g) => pagesOf(g.id).map((f): Place => ({ label: f.label, to: `/endgames/${f.id}`, hint: f.hint, hub: 'train', group: 'endgames', words: f.words, one: g.id }))),
+  ...DECKS.map((d): Place => ({ label: d.label, to: `/endgames/${d.id}`, hint: d.hint, hub: 'train', group: 'practical', words: d.words })),
   { label: 'Endgame puzzles', to: '/puzzles?theme=endgame', hint: 'Lichess puzzles from endings, with a rating of their own', hub: 'train', group: 'endgames', words: 'endings tactics rated' },
   { label: 'My lines', to: '/openings?s=lines', hint: 'Every line you drill, on a board', hub: 'train', group: 'openings', words: 'repertoire tree browse' },
   { label: 'Problem lines', to: '/openings?s=problems', hint: 'The openings that beat you', hub: 'train', group: 'openings', words: 'nemesis worst openings' },
   { label: 'Where you left your lines', to: '/openings?s=left', hint: 'Games where you played another move', hub: 'train', group: 'openings', words: 'deviations departures' },
+  { label: 'All books', to: '/books?s=all', hint: 'Every free book, with its chapters', hub: 'learn', words: 'shelf library free pdf classics' },
+  { label: 'Books to buy', to: '/books?s=buy', hint: 'What is worth buying, by need', hub: 'learn', words: 'buy recommended modern shop endgame strategy calculation' },
   ...PROGRESS_SECTIONS.map((s) => ({ label: s.label, to: `/progress?s=${s.id}`, hint: 'On Progress', hub: 'progress' as HubId, words: s.words })),
 ];
 

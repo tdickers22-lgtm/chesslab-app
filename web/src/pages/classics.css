@@ -1,0 +1,22 @@
+
+.mg-find { position: sticky; top: 0; z-index: 2; padding-bottom: var(--sp-2); background: var(--bg); }
+.mg-find input { width: 100%; }
+.mg-by { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+
+.mg-by .ui-select { field-sizing: content; max-width: 160px; }
+.mg .ui-rowlink { width: calc(100% + 2 * var(--sp-2)); }
+.mg-open { padding: var(--sp-1) 0 var(--sp-4); }
+@media (min-width: 981px) {
+  .mg { grid-template-columns: minmax(0, 480px) var(--board); padding-left: var(--sp-4); }
+  .mg .tl-side { order: -1; }
+  .mg .tl-board { grid-template-columns: var(--board); padding-left: 0; }
+  .mg .tl-eval { display: none; }
+  .mg .tl-sq, .mg .tl-strip { grid-column: 1; }
+}
+@media (max-width: 760px) {
+  
+  .mg-list .tl-board { display: none; }
+  .mg-find { position: static; }
+  .mg-by { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-4); scrollbar-width: none; }
+  .mg-by .ui-select { flex: none; }
+}

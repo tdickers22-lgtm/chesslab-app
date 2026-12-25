@@ -24,6 +24,9 @@ try {
 
   await publishFiles(staging, dist, true);
   await rename(path.join(staging, 'index.html'), path.join(dist, 'index.html'));
+
+  const names = (dir) => readdir(dir).catch(() => []), shelf = new Set(await names(path.join(root, 'public/books')));
+  if (shelf.size) for (const name of await names(path.join(dist, 'books'))) if (!shelf.has(name)) await rm(path.join(dist, 'books', name), { force: true });
 } finally {
   await rm(staging, { recursive: true, force: true });
 }

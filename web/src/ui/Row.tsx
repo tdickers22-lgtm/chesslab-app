@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import './ui.css';
 
-export function Row({ to, onClick, name, note, count, external }: { to?: string; onClick?: () => void; name: ReactNode; note?: ReactNode; count?: ReactNode; external?: boolean }) {
+export function Row({ to, onClick, name, note, count, external, sel }: { to?: string; onClick?: () => void; name: ReactNode; note?: ReactNode; count?: ReactNode; external?: boolean; sel?: boolean }) {
   const inner = (
     <>
       <span className="name">{name}</span>
@@ -10,7 +10,7 @@ export function Row({ to, onClick, name, note, count, external }: { to?: string;
       {note && <span className="note">{note}</span>}
     </>
   );
-  if (to === undefined) return <button type="button" className="ui-rowlink" onClick={onClick}>{inner}</button>;
+  if (to === undefined) return <button type="button" className={`ui-rowlink${sel ? ' sel' : ''}`} aria-pressed={sel} onClick={onClick}>{inner}</button>;
   return external
     ? <a className="ui-rowlink" href={to} target="_blank" rel="noreferrer">{inner}</a>
     : <Link className="ui-rowlink" to={to}>{inner}</Link>;

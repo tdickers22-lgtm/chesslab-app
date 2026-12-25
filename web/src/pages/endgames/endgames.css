@@ -1,0 +1,4 @@
+
+.eg-last { display: flex; align-items: center; gap: var(--sp-3); }
+.eg-last .dots { margin: var(--sp-1) 0 0; }
+.eg-more { margin-top: var(--sp-5); }

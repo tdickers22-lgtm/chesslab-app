@@ -1,6 +1,5 @@
 import { Chess } from 'chess.js';
 import { SQUARE_DRILLS, visionLevels, type VisionDrill } from '../../shared/vision';
-import classicEstimates from '../tablebase/classic-estimates.json';
 import { estimateItem, ITEM_RD } from './itemScale';
 import { bankItem, type DefendItem, type QuietItem, type TwoItem } from './positionBank';
 import type { Item } from './ratingCore';
@@ -26,11 +25,6 @@ export function twoItem(x: TwoItem): Named {
 
 export const guessItem = (game: string, ply: number, before: string, move: string): Named => ({ name: `m:${game}:${ply}`, item: estimateItem({ fen: before, line: [move] }) });
 
-const CLASSIC = classicEstimates as Record<string, number>;
-
-export const classicItem = (seed: string): Named => ({ name: `e:${seed}`, item: { rating: CLASSIC[seed] ?? 1_700, rd: ITEM_RD } });
-export const isClassicEstimate = (seed: string): boolean => seed in CLASSIC;
-
 export const convertItem = (game: string, ply: number): Named => ({ name: `c:${game}:${ply}`, item: { rating: 1_860, rd: ITEM_RD } });
 
 export const VISION_RD = 60;
@@ -44,7 +38,8 @@ export function visionLevel(drill: VisionDrill, rating: number, of: (level: numb
 }
 export { SQUARE_DRILLS };
 
-export const openingItem = (ref: string, fen: string): Named => {
-  const no = Number(fen.split(' ')[5]) || 1;
-  return { name: `o:${ref}`, item: { rating: 1_000 + 70 * Math.min(18, no), rd: 300 } };
+export const openingItem = (ref: string, games: { right: number; of: number }, rating: number): Named => {
+
+  const p = Math.min(0.9, Math.max(0.3, (games.right + 1.5) / (games.of + 2)));
+  return { name: `o:${ref}`, item: { rating: Math.round(rating - 400 * Math.log10(p / (1 - p))), rd: 200 } };
 };

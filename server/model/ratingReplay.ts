@@ -1,9 +1,10 @@
 import type DatabaseT from 'better-sqlite3';
 import type { Glicko } from '../../shared/types';
 import { SQUARE_DRILLS, visionLevels, type VisionDrill } from '../../shared/vision';
-import { classics } from '../tablebase/classics';
 import { glickoUpdate } from './glicko2';
-import { classicItem, ownPosition, visionItem } from './itemEstimates';
+import { ownPosition, visionItem } from './itemEstimates';
+import { ITEM_RD } from './itemScale';
+import { oldClassics, positionId } from './oldClassics';
 import { rate, RATING_TABLES, readRating, START_RD, VOL_NEW } from './ratingCore';
 
 type DB = DatabaseT.Database;
@@ -80,7 +81,7 @@ function cards(db: DB): Step[] {
 function endings(db: DB): Step[] {
   if (!has(db, 'tb_attempts')) return [];
   const rows = db.prepare('SELECT id, ts, fen, quality, result FROM tb_attempts ORDER BY id').all() as Array<{ id: number; ts: number; fen: string; quality: string | null; result: string | null }>;
-  const at = new Map(classics.flatMap((c) => [...c.starters, ...c.variants].map((v) => [v.fen, { family: c.id, seed: v.seed, goal: c.goal }] as const)));
+  const at = new Map(oldClassics().map((x) => [x.id, x]));
   const groups: Array<typeof rows> = [], no = (f: string) => Number(f.split(' ')[5]), side = (f: string) => f.split(' ')[1];
   for (const r of rows) {
     const g = groups[groups.length - 1], prev = g?.[g.length - 1];
@@ -91,11 +92,11 @@ function endings(db: DB): Step[] {
   }
   const seen = new Set<string>();
   return groups.flatMap((g) => {
-    const what = at.get(g[0].fen), last = g[g.length - 1], missed = g.some((r) => r.quality === 'blunder');
-    if (!what || seen.has(what.seed) || (!last.result && !missed)) return [];
-    seen.add(what.seed);
-    const it = classicItem(what.seed), good = !missed && (last.result === 'won' || (what.goal === 'draw' && last.result === 'drawn'));
-    return [{ ts: last.ts, id: g[0].id, run: () => { rate(db, { src: `e:${g[0].id}`, ts: last.ts, score: good ? 1 : 0, page: [`endgame.${what.family}`], name: it.name, item: it.item }); } }];
+    const what = at.get(positionId(g[0].fen)), last = g[g.length - 1], missed = g.some((r) => r.quality === 'blunder');
+    if (!what || seen.has(what.id) || (!last.result && !missed)) return [];
+    seen.add(what.id);
+    const good = !missed && (last.result === 'won' || (what.goal === 'draw' && last.result === 'drawn'));
+    return [{ ts: last.ts, id: g[0].id, run: () => { rate(db, { src: `e:${g[0].id}`, ts: last.ts, score: good ? 1 : 0, page: [`endgame.${what.family}`], name: `e:${what.id}`, item: { rating: what.est, rd: ITEM_RD } }); } }];
   });
 }
 

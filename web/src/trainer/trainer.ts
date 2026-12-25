@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import type { EndgameGoal, EndgameState, PlayAnswer } from '../../../shared/endgames';
 import type { Judgement } from '../../../shared/types';
 import { equalSaid, played, playableSaid, wrongSaid, type Said } from './say';
 
@@ -24,7 +25,11 @@ export interface Task {
 
   fixed?: boolean;
 
+  own?: { also: string[] };
+
   puzzleId?: string;
+
+  play?: { goal: EndgameGoal; rule?: string | null; named?: boolean; mate?: boolean; spar?: boolean };
 }
 export interface Answer {
   ok: boolean;
@@ -32,7 +37,7 @@ export interface Answer {
   moves: string[];
 
   timeMs: number;
-  how: 'line' | 'mate' | 'judge' | 'wrong' | 'hint' | 'shown' | 'page';
+  how: 'line' | 'mate' | 'judge' | 'wrong' | 'hint' | 'shown' | 'page' | 'end';
 }
 
 export interface ReplyJudged { ok: boolean;  loss?: number | null; unavailable?: boolean }
@@ -48,6 +53,12 @@ export interface TrainerDeps {
   guess?(): boolean;
   reply?(q: { fen: string; uci: string }): Promise<ReplyJudged>;
 
+  play?(q: EndgameState & { uci?: string }): Promise<PlayAnswer>;
+
+  line?(q: EndgameState & { cap: number }): Promise<string[]>;
+
+  matesToo?(): boolean;
+
   pace?: { setup: number; reply: number };
 }
 
@@ -57,7 +68,7 @@ export interface TrainerState {
   phase: Phase;
   task: Task | null;
 
-  result: null | 'solved' | 'failed';
+  result: null | 'solved' | 'failed' | 'other';
 
   retry: boolean;
 
@@ -80,6 +91,8 @@ export interface TrainerState {
   since: number | null;
 
   thought: number;
+
+  more: null | 'mate' | 'setup';
 }
 
 export const SETUP_MS = 600, REPLY_MS = 500, BACK_MS = 900, PUNISH_MS = 650;
@@ -88,7 +101,7 @@ export const JUDGE_AGAIN_MS = [800, 2_500];
 
 const EMPTY: TrainerState = {
   phase: 'empty', task: null, result: null, retry: false, again: false, showing: false, frames: [], side: null, view: 0, said: null, hint: 0, hintUci: null,
-  mark: null, color: 'white', since: null, thought: 0,
+  mark: null, color: 'white', since: null, thought: 0, more: null,
 };
 
 export const shown = (s: TrainerState): Frame[] => (s.side ? [...s.frames.slice(0, s.side.at + 1), ...s.side.frames] : s.frames);
@@ -106,6 +119,9 @@ export class Trainer {
   private fault: { frames: Frame[]; side: Frame[]; said: Said; extra?: string; more: number } | null = null;
 
   private best: string | null = null;
+
+  private mate = false;
+  private ruled = false;
   constructor(private d: TrainerDeps) {}
 
   get = (): TrainerState => this.s;
@@ -128,7 +144,7 @@ export class Trainer {
 
   load(task: Task): void {
     this.newRun();
-    this.moves = []; this.idx = 0; this.best = null; this.fault = null;
+    this.moves = []; this.idx = 0; this.best = null; this.fault = null; this.mate = !!task.play?.mate; this.ruled = false;
     const turn = (fen: string) => (fen.split(' ')[1] === 'b' ? 'black' : 'white') as 'white' | 'black';
     const setup = task.setup ? played(task.fen, task.setup) : null;
     this.set({ ...EMPTY, task, frames: [{ fen: task.fen }], color: turn(setup?.fen ?? task.fen), phase: setup ? 'setup' : 'solving' });
@@ -159,14 +175,15 @@ export class Trainer {
     if (s.phase !== 'solving') { this.analyse(all, at, { fen: m.fen, san: m.san, last: m.last }); return; }
     const want = s.task.line[this.idx];
     const frame: Frame = { fen: m.fen, san: m.san, last: m.last };
+    if (s.task.play) { void this.playOut(uci, frame); return; }
     if (s.task.quiet) {
       const good = s.task.quiet.some((q) => same(uci, q));
       this.settle(false, { tone: 'wrong', title: 'Nothing was forced here', body: good ? `${m.san} is one of several good moves that are about equal.` : `Stockfish puts ${s.task.quiet.length} other moves before ${m.san}.` }, { side: [uci] });
       return;
     }
-    if (this.fault) { void this.goOn(uci, at.fen, frame); return; }
+    if (this.fault) { void this.keepGoing(uci, at.fen, frame); return; }
     if (m.mate) { this.accept(uci, frame, 'mate', { tone: 'right', title: 'Checkmate' }); return; }
-    if (want && same(uci, want)) { this.onLine(uci, frame); return; }
+    if (want && (same(uci, want) || s.task.own?.also.some((a) => same(uci, a)))) { this.onLine(uci, frame); return; }
     void this.offLine(uci, at.fen, frame, want ?? null);
   }
 
@@ -229,7 +246,7 @@ export class Trainer {
     this.replied(next);
   }
 
-  private async goOn(uci: string, fen: string, frame: Frame, known: Judgement | null = null): Promise<void> {
+  private async keepGoing(uci: string, fen: string, frame: Frame, known: Judgement | null = null): Promise<void> {
     const run = this.run, f = this.fault!;
     if (--f.more <= 0) { this.finish(); return; }
     this.push(frame, { phase: 'reply', said: { title: `${frame.san}` }, hint: 0, hintUci: null, ...this.clock(false) });
@@ -290,7 +307,7 @@ export class Trainer {
     this.set(blind ? { phase: 'reply', hint: 0, hintUci: null, said: { title: `${frame.san}` }, ...this.clock(false) }
       : { phase: 'checking', side: { at, frames: [frame] }, view: at + 1, hint: 0, hintUci: null, mark: null, said: { title: `Checking ${frame.san}` }, ...this.clock(false) });
     if (task.lineOnly) { this.wrong(uci, fen, frame, null); return; }
-    const strict = !!want && !this.d.acceptGood();
+    const strict = !!want && !task.own && !this.d.acceptGood();
     if (strict && !task.atEnd) this.decide(false, 'wrong', uci);
     let j: Judgement | null = null;
     for (let k = 0; ; k++) {
@@ -306,11 +323,12 @@ export class Trainer {
     if (blind && j && (strict || (!j.unavailable && !j.equivalent && j.verdict !== 'playable'))) {
       const m = j.verdict === 'wrong' && j.reply?.[0] ? played(frame.fen, j.reply[0]) : null;
       this.fault = { frames: this.s.frames, side: [frame, ...(m ? [{ fen: m.fen, san: m.san, last: m.last }] : [])], said: wrongSaid(fen, frame.san!, j), extra: uci, more: Math.ceil(task.line.length / 2) - this.idx / 2 };
-      void this.goOn(uci, fen, frame, j);
+      void this.keepGoing(uci, fen, frame, j);
       return;
     }
     if (strict) { this.wrong(uci, fen, frame, j); return; }
     if (j && !j.unavailable) {
+      if (task.own && want && (j.equivalent || j.verdict === 'playable')) { this.other(fen, frame, j, [want, ...task.own.also]); return; }
       if (j.equivalent) { this.accept(uci, frame, 'judge', equalSaid(fen, frame.san!, j, want)); return; }
       if (j.verdict === 'playable' && task.goodIsRight) { this.accept(uci, frame, 'judge', { tone: 'right', title: `${frame.san} is good too`, body: this.better(fen, j.bestUci) }); return; }
       if (j.verdict === 'playable') { this.giveBack(playableSaid(frame.san!, j)); return; }
@@ -321,6 +339,81 @@ export class Trainer {
     if (j?.unavailable && task.lineIsAll && want) { this.wrong(uci, fen, frame, null); return; }
     this.giveBack({ title: `${frame.san} could not be checked`, body: 'Nothing is marked. Play it again or try another move.' });
   }
+
+  private other(fen: string, frame: Frame, j: Judgement, line: string[]): void {
+    const at = this.s.frames.length - 1, mine = line.map((u) => played(fen, u)).filter((m) => !!m), first = mine[0], names = mine.map((m) => m.san).join(' or ');
+    this.set({
+      phase: 'done', result: this.s.result ?? 'other', frames: first ? [...this.s.frames, { fen: first.fen, san: first.san, last: first.last }] : this.s.frames, side: { at, frames: [frame] }, view: at + 1, mark: null,
+      said: { title: `${frame.san} is ${j.equivalent ? 'good' : 'playable'}, but your line is ${names}`, body: this.s.retry ? undefined : 'It costs nothing. This position comes back.' },
+    });
+  }
+
+  private ending(): EndgameState { const p = this.s.task!.play!; return { start: this.s.task!.fen, moves: [...this.moves], goal: p.goal, mate: this.mate, spar: p.spar }; }
+
+  private async playOut(uci: string | null, frame: Frame | null): Promise<void> {
+    const run = this.run, at = this.s.frames.length - 1, q = { ...this.ending(), ...(uci && { uci }) };
+    this.set({ phase: 'checking', side: frame ? { at, frames: [frame] } : null, view: frame ? at + 1 : at, hint: 0, hintUci: null, mark: null, said: null, more: null, ...this.clock(false) });
+    this.later(() => { if (this.s.phase === 'checking') this.set({ said: { title: frame ? `Checking ${frame.san}` : 'Your opponent thinks' } }); }, 700);
+    let a: PlayAnswer | null = null;
+    for (let k = 0; !a; k++) {
+      try { a = await this.d.play!(q); } catch {
+        if (run !== this.run) return;
+        if (k >= JUDGE_AGAIN_MS.length) break;
+        await new Promise<void>((go) => { this.later(go, JUDGE_AGAIN_MS[k]); });
+      }
+      if (run !== this.run) return;
+    }
+    if (!a) {
+      if (frame) this.giveBack({ title: `${frame.san} could not be checked`, body: 'Nothing is marked. Play it again or try another move.' });
+      else this.set({ phase: 'done', more: 'mate', said: { title: 'The other side could not move', body: 'The Mac does not answer. Try again in a moment.' } });
+      return;
+    }
+    const from = frame ?? this.tip(), r = a.ok && a.reply ? played(from.fen, a.reply) : null;
+    if (!a.ok && a.slip) { this.slipped(uci, from, a.slip); return; }
+    if (uci) this.moves.push(uci);
+    if (frame) this.push(frame, { phase: 'reply' });
+    if (!r) { this.over(a); return; }
+    this.later(() => {
+      this.moves.push(a.reply!);
+      this.idx = this.moves.length;
+      const next: Frame = { fen: r.fen, san: r.san, last: r.last };
+      if (a.end) { this.push(next); this.over(a); return; }
+      this.push(next, { phase: 'solving', said: a.note ? { tone: 'right', title: a.note } : { title: `${r.san}. Your move` }, ...this.clock(true) });
+    }, this.d.pace?.reply ?? REPLY_MS);
+  }
+  private slipped(uci: string | null, from: Frame, slip: NonNullable<PlayAnswer['slip']>): void {
+    this.decide(false, 'wrong', uci ?? undefined);
+    const said: Said = { tone: 'wrong', title: slip.title, body: slip.body }, m = slip.reply ? played(from.fen, slip.reply) : null;
+    this.set({ mark: from.last ? { square: from.last[1], ok: false } : null, said: { tone: 'wrong', title: slip.title }, phase: m ? 'checking' : 'replied' });
+    if (!m) { this.set({ said }); return; }
+    this.later(() => {
+      const side = this.s.side;
+      if (side) this.set({ phase: 'replied', side: { at: side.at, frames: [...side.frames, { fen: m.fen, san: m.san, last: m.last }] }, view: side.at + side.frames.length + 1, mark: null, said });
+    }, PUNISH_MS);
+  }
+  private over(a: PlayAnswer): void {
+    const e = a.end!, clock = this.clock(false);
+
+    if (e.goOn && !this.mate && this.d.matesToo?.()) { this.set({ ...clock }); this.goOn(); return; }
+    this.set({ ...clock });
+    if (!this.s.result) this.decide(true, 'end');
+    const at = this.tip().last?.[1];
+    this.set({ phase: 'done', said: { tone: 'right', title: e.title, body: e.body }, mark: at && this.s.color === (this.tip().fen.split(' ')[1] === 'b' ? 'white' : 'black') ? { square: at, ok: true } : null, hint: 0, hintUci: null, again: this.s.retry || this.s.result === 'failed', more: e.how === 'setup' ? 'setup' : e.goOn && !this.mate ? 'mate' : null });
+  }
+
+  goOn(next?: { goal: EndgameGoal; rule?: string | null }): void {
+    const task = this.s.task, tip = this.tip();
+    if (!task?.play || (this.s.phase === 'done' && !this.s.more)) return;
+    this.newRun();
+    if (next) { this.ruled = false; this.set({ task: { ...task, play: { ...task.play, ...next, named: true } } }); } else this.mate = true;
+    this.idx = this.moves.length;
+    this.set({ side: null, view: this.s.frames.length - 1, more: null });
+    if (this.s.color === (tip.fen.split(' ')[1] === 'b' ? 'black' : 'white')) { this.set({ phase: 'solving', said: { title: 'Your move' }, mark: null, ...this.clock(true) }); return; }
+    void this.playOut(null, null);
+  }
+
+  helped(): void { if (this.s.phase === 'solving' && !this.s.result) this.decide(false, 'hint'); }
+
   private better(fen: string, uci: string | null | undefined): string | undefined { const m = uci ? played(fen, uci) : null; return m ? `The engine likes ${m.san} a little more.` : undefined; }
 
   private giveBack(said: Said): void {
@@ -346,22 +439,29 @@ export class Trainer {
     }, PUNISH_MS);
   }
 
-  tryAgain(): void {
+  tryAgain(start = false): void {
     const s = this.s;
     if (!s.task || s.phase === 'empty' || s.phase === 'setup' || (!s.result && s.phase !== 'done')) return;
     this.newRun();
     this.fault = null;
-    if (s.phase === 'done') this.idx = 0;
+    if (s.phase === 'done' || start) { this.idx = 0; this.mate = !!s.task.play?.mate; }
 
     const frames = s.frames.slice(0, this.base() + this.idx + 1);
-    this.moves = this.moves.slice(0, this.idx / 2);
-    this.set({ phase: 'solving', retry: true, again: false, showing: false, frames, side: null, view: frames.length - 1, said: null, mark: null, hint: 0, hintUci: null, since: this.d.now(), thought: 0 });
+    this.moves = this.moves.slice(0, s.task.play ? this.idx : this.idx / 2);
+    this.set({ phase: 'solving', retry: true, again: false, showing: false, frames, side: null, view: frames.length - 1, said: null, mark: null, hint: 0, hintUci: null, more: null, since: this.d.now(), thought: 0 });
   }
 
   async hint(): Promise<void> {
     const s = this.s;
     if (s.phase !== 'solving' || s.hint >= 2) return;
     if (this.fault) { this.finish(); return; }
+    const p = s.task!.play;
+    if (p?.rule && !this.ruled) {
+      this.ruled = true;
+      if (!p.named) this.decide(false, 'hint');
+      this.set({ view: s.frames.length - 1, side: null, said: { title: 'How it is done', body: p.rule } });
+      return;
+    }
     this.decide(false, 'hint');
     this.set({ hint: (s.hint + 1) as 1 | 2, view: s.frames.length - 1 });
     const uci = await this.answer();
@@ -371,6 +471,10 @@ export class Trainer {
   private async answer(): Promise<string | null> {
     const run = this.run, want = this.s.task!.line[this.idx];
     if (want) return want;
+    if (this.s.task!.play) {
+      const [m] = await (this.d.line?.({ ...this.ending(), cap: 1 }) ?? Promise.resolve([])).catch(() => []);
+      return run === this.run ? m ?? null : null;
+    }
     if (this.best && this.idx === 0) return this.best;
     const fen = this.tip().fen;
     const any = legal(fen);
@@ -389,6 +493,7 @@ export class Trainer {
     if (this.fault) { this.set({ frames: this.fault.frames }); this.fault = null; }
     const run = this.run;
     this.set({ phase: 'reply', showing: true, side: null, view: this.s.frames.length - 1, mark: null, hint: 0, hintUci: null, said: { title: 'This is how it goes' }, ...this.clock(false) });
+    if (s.task.play) { await this.showEnding(run); return; }
     const rest = s.task.line.slice(this.idx + (s.phase === 'guess' ? 1 : 0));
     if (!rest.length) {
       const best = await this.answer();
@@ -408,7 +513,25 @@ export class Trainer {
     };
     this.later(step, 200);
   }
+
+  private async showEnding(run: number): Promise<void> {
+    const at = this.s.frames.length - 1, hold = this.s.task!.play!.goal === 'H';
+    let line: string[] = [];
+    for (let k = 0; !line.length; k++) {
+      try { line = await (this.d.line?.({ ...this.ending(), cap: hold ? HOLD_SHOWN : 80 }) ?? Promise.resolve([])); } catch {  }
+      if (run !== this.run) return;
+      if (k >= JUDGE_AGAIN_MS.length) break;
+      if (!line.length) { await new Promise<void>((go) => { this.later(go, JUDGE_AGAIN_MS[k]); }); if (run !== this.run) return; }
+    }
+    const frames: Frame[] = [];
+    for (const u of line) { const m = played((frames[frames.length - 1] ?? this.tip()).fen, u); if (!m) break; frames.push({ fen: m.fen, san: m.san, last: m.last }); }
+    if (!frames.length) { this.set({ phase: 'done', said: { title: 'The answer could not be loaded', body: 'The Mac does not answer. Try again in a moment.' } }); return; }
+    this.set({ phase: 'done', frames: [...this.s.frames, ...frames], said: { title: `The move is ${frames[0].san}`, body: frames.length > 1 ? 'The arrows step through the rest.' : undefined } });
+    for (let i = 1; i <= Math.min(6, frames.length); i++) this.later(() => { if (this.s.view === at + i - 1) this.go(at + i); }, 200 + (i - 1) * PUNISH_MS);
+  }
 }
+
+const HOLD_SHOWN = 6;
 
 const legal = (fen: string): string | null => { try { return new Chess(fen).moves({ verbose: true })[0]?.lan ?? null; } catch { return null; } };
 const choices = (fen: string): number => { try { return new Chess(fen).moves().length; } catch { return 0; } };

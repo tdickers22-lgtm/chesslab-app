@@ -1,5 +1,7 @@
 import type DatabaseT from 'better-sqlite3';
+import { endgamesUp } from '../model/oldClassics';
 import { rateSections } from '../model/ratingReplay';
+import { openingsUp } from '../repertoire/schema';
 
 type DB = DatabaseT.Database;
 
@@ -607,6 +609,18 @@ export const MIGRATIONS: Migration[] = [
     name: 'section-ratings',
 
     up: rateSections,
+  },
+  {
+    version: 20,
+    name: 'endgame-bank',
+
+    up: endgamesUp,
+  },
+  {
+    version: 21,
+    name: 'openings-from-games',
+
+    up: openingsUp,
   },
 ];
 
