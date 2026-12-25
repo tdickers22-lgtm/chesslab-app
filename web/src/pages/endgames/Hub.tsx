@@ -50,7 +50,7 @@ export default function Hub() {
     <Page wide>
       <BarRating id="endgame" />
       <p>Play each one to its end. Any move that keeps the win or the draw is right.</p>
-      {n && !n.tables && <p role="status">The endgame tables are not installed, so Stockfish checks the moves.</p>}
+      {n && !n.tables && <p role="status">Stockfish checks your moves.</p>}
       <p className="ui-row page-start"><ButtonLink to="/endgames/mixed">Mixed endings</ButtonLink><span className="ui-muted">{back > 0 ? `${back} you missed ${back === 1 ? 'is' : 'are'} back today` : 'At your level, and it does not say which kind'}</span></p>
       <div className="hub-cols">
         <div>{group('rook')}</div>
