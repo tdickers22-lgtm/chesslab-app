@@ -43,10 +43,12 @@ export const authHeaders = (a: Pick<AiAccount, 'provider' | 'key'>): Record<stri
 export async function listModels(a: Pick<AiAccount, 'provider' | 'base' | 'key'>): Promise<string[]> {
   const label = aiProvider(a.provider)?.label ?? 'The service';
   const url = a.provider === 'anthropic' ? `${a.base}/v1/models?limit=100` : `${a.base}/models`;
+
+  const ask = (u: string) => fetch(u, { headers: { Accept: 'application/json', ...authHeaders(a) }, signal: AbortSignal.timeout(15_000), redirect: 'error' });
   let res: Response;
-  try { res = await fetch(url, { headers: { Accept: 'application/json', ...authHeaders(a) }, signal: AbortSignal.timeout(15_000), redirect: 'error' }); }
+  try { if (a.provider === 'openrouter') { const own = await ask(`${a.base}/key`); res = own.ok ? await ask(url) : own; } else res = await ask(url); }
   catch { throw new Error(a.provider === 'local' ? 'Ollama does not answer. Start it and try again.' : `${label} does not answer. Check the address and the internet connection.`); }
-  if (res.status === 401 || res.status === 403 || (res.status === 400 && a.provider === 'google')) throw new Error(`${label} does not accept this key. Copy it again, the whole of it.`);
+  if (res.status === 401 || res.status === 403 || (res.status === 400 && ['google', 'xai'].includes(a.provider))) throw new Error(`${label} does not accept this key. Copy it again, the whole of it.`);
   if (!res.ok) throw new Error(`${label} answered ${res.status}.`);
   const j = await res.json().catch(() => null) as { data?: Array<{ id?: string; supported_parameters?: string[] }> } | null;
   const ids = (j?.data ?? []).filter((m) => !m.supported_parameters || m.supported_parameters.includes('tools')).map((m) => String(m.id ?? ''));

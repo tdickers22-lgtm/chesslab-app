@@ -37,3 +37,13 @@ jobs:
             release/ChessLab-win-x64.exe
             release/ChessLab-win-x64.exe.blockmap
             release/latest.yml
+      - name: Put them into the draft of this version, if there is one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=v$(node -p "require('./package.json').version")
+          if [ "$(gh release view "$v" --json isDraft -q .isDraft 2>/dev/null)" = true ]; then
+            sha256sum release/ChessLab-win-x64.exe release/latest.yml
+            gh release upload "$v" release/ChessLab-win-x64.exe release/ChessLab-win-x64.exe.blockmap release/latest.yml --clobber
+          else echo "no draft $v"; fi
