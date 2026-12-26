@@ -53,7 +53,7 @@ export default function Welcome() {
             </div>
           </form>
         ) : (
-          <div>
+          <div className="wel-found">
             <p className="wel-name">{found.name}</p>
             <p className="ui-muted">{ratingLine(found)}</p>
             <p>ChessLab now gets your games and looks at the newest 60 first. You can solve puzzles and play right away. Your own mistakes show up after the first few games, usually within minutes.</p>
