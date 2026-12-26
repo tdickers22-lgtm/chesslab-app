@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { db, DATA_DIR } from './index';
-import { pendingRestore, applyStagedRestore, STAGE_PATH, MARKER_PATH } from './restore';
+import { pendingRestore, applyStagedRestore, STAGE_PATH, MARKER_PATH, type Carried } from './restore';
 
 export { pendingRestore } from './restore';
 
@@ -29,6 +29,8 @@ function ensureDir(): void {
 function stamp(d = new Date()): string {
   return d.toISOString().replace(/[:.]/g, '-');
 }
+
+export const backupName = (): string => `${PREFIX}${stamp()}.db`;
 
 function tsFromName(file: string, fallback: number): number {
   const m = file.match(/^chesslab-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.db$/);
@@ -86,7 +88,7 @@ export function pruneBackups(keep = KEEP): string[] {
 
 export async function makeBackup(): Promise<string> {
   ensureDir();
-  const file = `${PREFIX}${stamp()}.db`;
+  const file = backupName();
   const dest = path.join(BACKUP_DIR, file);
   await db.backup(dest);
   console.log('[backup] snapshot written', file, `(${fs.statSync(dest).size} bytes)`);
@@ -167,7 +169,7 @@ function resolveBackup(file: string): string | null {
   return abs;
 }
 
-export async function restoreBackup(file: string): Promise<RestoreStageResult> {
+export async function restoreBackup(file: string, carried?: Carried): Promise<RestoreStageResult> {
   const src = resolveBackup(file);
   if (!src) throw new Error(`unknown backup: ${file}`);
 
@@ -184,7 +186,7 @@ export async function restoreBackup(file: string): Promise<RestoreStageResult> {
   fs.copyFileSync(src, tmp);
   fs.renameSync(tmp, STAGE_PATH);
 
-  const marker = { file: path.basename(src), staged: STAGE_PATH, safetyBackup: safety, at: Date.now() };
+  const marker = { file: path.basename(src), staged: STAGE_PATH, safetyBackup: safety, at: Date.now(), carried };
   fs.writeFileSync(MARKER_PATH, JSON.stringify(marker, null, 2));
 
   console.log('[backup] restore staged from', path.basename(src), '- restart required');

@@ -1,3 +1,4 @@
+import { ENGINE_NAME } from '../../../shared/where';
 import type { PlayoutTarget } from '../../../shared/types';
 
 export interface PlayoutSpec { goal: 'win' | 'draw'; prompt?: string | null; target?: PlayoutTarget | null }
@@ -9,12 +10,12 @@ export const engineJudged = (spec: PlayoutSpec): boolean => spec.goal === 'win' 
 export function playoutPrompt(spec: PlayoutSpec): string {
   const own = spec.prompt?.trim();
   if (own) return own;
-  if (engineJudged(spec)) return `Convert the win. Stockfish 18 defends.`;
+  if (engineJudged(spec)) return `Convert the win. ${ENGINE_NAME} defends.`;
   return spec.goal === 'win' ? 'Convert the win. The opponent plays a tablebase defence.' : 'Hold the draw. The opponent plays a tablebase defence.';
 }
 
 export function playoutDefender(spec: PlayoutSpec): string | null {
-  const line = engineJudged(spec) ? `Stockfish 18 defends.` : 'The opponent plays a tablebase defence.';
+  const line = engineJudged(spec) ? `${ENGINE_NAME} defends.` : 'The opponent plays a tablebase defence.';
   return playoutPrompt(spec).includes(line) ? null : line;
 }
 
@@ -35,7 +36,7 @@ export function playoutState(status: PlayoutServerStatus, moves: number, spec: P
   const plies = moves * 2;
   if (hold && plies >= hold) {
     if (spec.goal === 'draw') return { finished: true, reached: true, message: `Draw held for ${moves} moves.` };
-    if (engineJudged(spec)) return { finished: true, reached: true, message: `You kept Stockfish 18 at ${(spec.target!.engine!.minCp / 100).toFixed(1)} pawns or more in your favour for ${moves} moves.` };
+    if (engineJudged(spec)) return { finished: true, reached: true, message: `You kept ${ENGINE_NAME} at ${(spec.target!.engine!.minCp / 100).toFixed(1)} pawns or more in your favour for ${moves} moves.` };
   }
   const left = hold ? Math.ceil((hold - plies) / 2) : 0;
   return { finished: false, reached: false, message: `Your move. ${moves} ${moves === 1 ? 'move' : 'moves'} played${left > 0 ? `, ${left} to go` : ''}.` };

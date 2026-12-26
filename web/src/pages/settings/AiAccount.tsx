@@ -1,3 +1,4 @@
+import { HERE, SITE } from '../../../../shared/where';
 import { useEffect, useState } from 'react';
 import { api, errText } from '../../lib/api';
 import { AI_PROVIDERS, aiProvider, type AiAccountView } from '../../../../shared/aiProviders';
@@ -28,7 +29,7 @@ export default function AiAccount({ onChange }: { onChange: () => void }) {
     setBusy(false);
   };
   const model = async (m: string) => { try { setAt(await api<AiAccountView>('/ai', { method: 'PATCH', json: { model: m } })); onChange(); } catch (e) { toast(errText(e)); } };
-  const forget = async () => { try { setAt(await api<AiAccountView>('/ai', { method: 'DELETE' })); toast('The key is deleted from this computer.'); onChange(); } catch (e) { toast(errText(e)); } };
+  const forget = async () => { try { setAt(await api<AiAccountView>('/ai', { method: 'DELETE' })); toast(SITE ? 'The key is deleted from this browser.' : 'The key is deleted from this computer.'); onChange(); } catch (e) { toast(errText(e)); } };
 
   if (!at) return <span className="ui-muted">Not available</span>;
   return (
@@ -43,8 +44,8 @@ export default function AiAccount({ onChange }: { onChange: () => void }) {
       ) : <Button variant="plain" onClick={() => setOpen(true)}>Connect</Button>}
       <Sheet open={open} onClose={close} title="Connect your AI account">
         <form className="ai-form" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-          <label>Service<Select label="Service" value={id} options={AI_PROVIDERS.map((x) => ({ value: x.id, label: x.label }))} onChange={(v) => { setId(v); setError(null); }} /></label>
-          {p.note && <p className="ui-muted">{p.note}</p>}
+          <label>Service<Select label="Service" value={id} options={AI_PROVIDERS.filter((x) => !SITE || x.id !== 'local').map((x) => ({ value: x.id, label: x.label }))} onChange={(v) => { setId(v); setError(null); }} /></label>
+          {(SITE ? p.siteNote ?? p.note : p.note) && <p className="ui-muted">{SITE ? p.siteNote ?? p.note : p.note}</p>}
           {!p.base && <label>Address<input type="url" value={base} onChange={(e) => setBase(e.target.value)} placeholder="https://example.com/v1" spellCheck={false} /></label>}
           {id !== 'local' && <label>Key<input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="ai-where" /></label>}
           {p.keys && <p id="ai-where">Make one at <a href={`https://${p.keys}`} target="_blank" rel="noreferrer">{p.keys}</a></p>}
@@ -53,7 +54,7 @@ export default function AiAccount({ onChange }: { onChange: () => void }) {
             <Button type="submit" disabled={busy || (!p.keyless && !key.trim()) || (!p.base && !base.trim())}>{busy ? 'Checking' : 'Connect'}</Button>
             <Button variant="quiet" onClick={close}>Cancel</Button>
           </div>
-          <p className="ui-muted">{id === 'local' ? 'Nothing leaves this computer.' : `The key stays on this computer and goes only to ${id === 'other' ? 'that address' : p.label}. Your questions and the position go there too. The service may charge you.`}</p>
+          <p className="ui-muted">{id === 'local' ? 'Nothing leaves this computer.' : `The key stays ${HERE} and goes only to ${id === 'other' ? 'that address' : p.label}. Your questions and the position go there too. The service may charge you.`}</p>
         </form>
       </Sheet>
     </>

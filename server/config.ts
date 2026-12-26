@@ -56,7 +56,8 @@ export interface ChesslabConfig {
 export const DEFAULT_CONFIG: ChesslabConfig = Object.freeze({
   sync: Object.freeze({ mode: 'light', cycleMin: 30, idleCycleMin: 120, maxPerCycle: 6, maxLoad1: 4, analyse: true, batteryPause: true }),
   review: Object.freeze({ backend: 'auto', effort: 'medium', dailyCap: 60, ollama: false, fallback: 'codex' }),
-  engine: Object.freeze({ slot: 1, burst: 4, liveThreads: 3 }),
+
+  engine: Object.freeze({ slot: 1, burst: Math.min(4, Number(process.env.CHESSLAB_BURST) || 4), liveThreads: Math.min(4, Number(process.env.CHESSLAB_LIVE_THREADS) || 3) }),
 }) as ChesslabConfig;
 
 export type FieldSpec =

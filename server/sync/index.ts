@@ -74,6 +74,7 @@ export const late = new LateGames();
 
 const madeAt = (res: Response, now: number) => now - Math.max(0, Number(res.headers.get('age')) || 0) * 1000;
 
+let answers = 0;
 async function copyOf<T>(path: string, etag: string | null, read: (res: Response) => Promise<T>): Promise<Copy<T>> {
   const url = `${chesscomApiBase()}/pub/player/${encodeURIComponent(playerName().toLowerCase())}/${path}`;
   const res = await fetch(url, {
@@ -82,6 +83,7 @@ async function copyOf<T>(path: string, etag: string | null, read: (res: Response
   });
   if (res.status === 429) throw new RateLimited(`rate limited (429) fetching ${url}`);
   if (!res.ok && res.status !== 304 && res.status !== 404) throw new Error(`HTTP ${res.status} fetching ${url}`);
+  answers++;
   return { body: res.ok ? await read(res) : null, asOf: madeAt(res, Date.now()), etag: res.headers.get('etag') };
 }
 const FROM_CHESSCOM = "COALESCE(source, 'chesscom') = 'chesscom' AND time_class IN ('rapid', 'blitz', 'bullet')";
@@ -98,11 +100,15 @@ const lateIo: LateIo = {
   controls: (timeClass) => controlsStmt.all(timeClass, timeClass, lateIo.newestStored() - 60 * 86_400) as string[],
 };
 
-export const listState = (): { listAsOf: number | null; notListed: number | null } =>
-  ({ listAsOf: late.newestAnswer(), notListed: late.missing(lateIo.newestStored()) });
+export function listState(now = Date.now()): { listAsOf: number | null; notListed: number | null; awaited: boolean; nextCopyAt: number | null } {
+  const notListed = late.missing(lateIo.newestStored()), awaited = late.awaits(lateIo, now);
+  return { listAsOf: late.listAsOf, notListed, awaited, nextCopyAt: awaited || notListed !== null ? late.nextCopy(lateIo, now) : null };
+}
 
 const stored = new Map<string, { etag: string | null; modified: string | null }>();
 const answered = new Map<string, { etag: string | null; modified: string | null }>();
+
+const readOnce = new Set<string>();
 
 export function monthStored(year: number, month: number): void {
   const url = archiveUrl(year, month), v = answered.get(url);
@@ -233,7 +239,7 @@ export function fetchArchives(deps: ArchiveFetchDeps = {}): Promise<ArchiveFetch
 }
 
 async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> {
-  const now = deps.now ?? new Date();
+  const now = deps.now ?? new Date(), before = answers;
   const get = deps.fetchMonth ?? fetchMonthIfChanged;
   const fresh: NewGame[] = [];
   const months: string[] = [];
@@ -242,8 +248,10 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
   status.lastNewGames = 0;
   try {
     plan = monthsToCheck(now);
-    for (const { year, month } of plan.months) {
+    const wait = !deps.fetchMonth && plan.months.every((m) => readOnce.has(archiveUrl(m.year, m.month))) && await late.listCanWait(lateIo, Date.now(), deps.look ?? 'timer');
+    if (!wait) for (const { year, month } of plan.months) {
       const records = await get(year, month);
+      answers++;
 
       for (let i = 0; i < records.length; i += 20) {
         const ingested = ingestRecords(records.slice(i, i + 20));
@@ -251,7 +259,7 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
         noteUnseen(ingested.map((g) => g.id));
         if (i + 20 < records.length) await new Promise((next) => setImmediate(next));
       }
-      if (!deps.fetchMonth) monthStored(year, month);
+      if (!deps.fetchMonth) { monthStored(year, month); readOnce.add(archiveUrl(year, month)); }
       months.push(`${year}-${String(month).padStart(2, '0')}`);
       status.lastNewGames = fresh.length;
     }
@@ -281,6 +289,10 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
     return { ok: false, months, fresh, error: status.lastError, truncated: plan?.truncated ?? false, gapFrom: plan?.gapFrom ?? null, rateLimited: err instanceof RateLimited };
   }
 
+  if (answers === before) {
+    status.lastCheck = now.toISOString();
+    return { ok: true, months, fresh, error: null, truncated: false, gapFrom: plan.gapFrom };
+  }
   markNetOk(syncHost());
   if (status.consecutiveFailures) log(`network back after ${status.consecutiveFailures} failed fetch(es)`);
   status.lastError = null;
@@ -290,14 +302,15 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
 
   const last = plan.months[plan.months.length - 1];
   const nowIso = now.toISOString();
-  setMeta('last_sync_check', plan.truncated && last
+
+  if (last && months.length) setMeta('last_sync_check', plan.truncated
     ? new Date(Date.UTC(last.year, last.month - 1, 1)).toISOString() : nowIso);
   status.syncGapFrom = plan.gapFrom;
   setMeta('sync_gap_from', plan.gapFrom ?? '');
   status.lastCheck = nowIso;
   setMeta('last_sync_done', nowIso);
   if (plan.gapFrom) log(`catch-up window clamped: games before ${plan.gapFrom} need scripts/ingest_games.ts`);
-  if (fresh.length) log(`ingested ${fresh.length} new game(s) from ${months.join(', ')}`);
+  if (fresh.length) log(`ingested ${fresh.length} new game(s)${months.length ? ` from ${months.join(', ')}` : ''}`);
   return { ok: true, months, fresh, error: null, truncated: plan.truncated, gapFrom: plan.gapFrom, ...(rateLimited && { rateLimited }) };
 }
 

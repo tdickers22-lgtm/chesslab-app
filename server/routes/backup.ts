@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -9,10 +9,14 @@ import {
   checkpoint,
   BACKUP_DIR,
 } from '../db/backup';
+import { NotAChessLabFile, bringFile, packFile } from '../db/bring';
 import { headVersion } from '../db/migrate';
 import { db, DATA_DIR } from '../db/index';
 
 const router = Router();
+
+const RESTARTS = !!process.env.CHESSLAB_EDITION;
+const startAgain = () => { if (RESTARTS) setTimeout(() => process.exit(75), 250); };
 
 function fmt(b: import('../db/backup').BackupInfo) {
   return { file: b.file, size: b.size, ts: b.ts };
@@ -24,6 +28,7 @@ router.get('/list', (_req, res) => {
     const total = backups.reduce((s, b) => s + b.size, 0);
     res.json({
       module: 'backup',
+      restarts: RESTARTS,
       dir: BACKUP_DIR,
       userVersion: Number(db.pragma('user_version', { simple: true })) || 0,
       headVersion: headVersion(),
@@ -56,6 +61,7 @@ router.get('/export', async (_req, res) => {
     checkpoint();
     tmp = path.join(DATA_DIR, `export-${Date.now()}.db`);
     await db.backup(tmp);
+    if (RESTARTS) packFile(tmp);
   } catch (e) {
     console.error('[backup] /export snapshot failed', e);
     if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch {  } }
@@ -86,12 +92,25 @@ router.post('/restore', async (req, res) => {
   if (!file) return res.status(400).json({ error: 'file required' });
   try {
     const result = await restoreBackup(file);
-    res.json({ ok: true, ...result });
+    res.json({ ok: true, restarts: RESTARTS, ...result });
+    startAgain();
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'restore failed';
     const status = /unknown backup/.test(msg) ? 404 : 500;
     console.error('[backup] /restore failed', msg);
     res.status(status).json({ error: msg });
+  }
+});
+
+router.post('/bring', express.raw({ type: 'application/octet-stream', limit: '1gb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose a file.' });
+  try {
+    res.json({ ok: true, restarts: RESTARTS, ...(await bringFile(req.body)) });
+    startAgain();
+  } catch (e) {
+    if (e instanceof NotAChessLabFile) return res.status(400).json({ error: e.message });
+    console.error('[backup] /bring failed', e);
+    res.status(500).json({ error: 'That file could not be opened. Nothing has changed.' });
   }
 });
 

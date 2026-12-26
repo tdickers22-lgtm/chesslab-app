@@ -2,13 +2,23 @@
 
 Chess training built from your own chess.com games. It finds the mistakes that cost you points and turns them into training.
 
-## Download
+## Use it in your browser
+
+**[Open ChessLab](https://tdickers22-lgtm.github.io)**. Nothing to install and no account. It works on Linux, Mac, Windows, Chromebooks and phones, in Chrome, Edge, Firefox and Safari.
+
+The website is the whole of ChessLab: it runs in your browser, with Stockfish, and your games stay there. After the first visit it opens without internet too. Settings, Your data, Export makes one file of everything. Open that file in another browser or in the app and you go on where you were.
+
+## Or get the app
+
+The app has more puzzles (500,000, the website has 80,000), a faster engine, and your files on your own disk. It can also use Claude Code, Codex and Ollama on your computer for the Coach.
 
 | Your computer | File |
 |---|---|
 | Mac with an M1 chip or newer | [ChessLab for Mac](https://github.com/tdickers22-lgtm/chesslab-app/releases/latest/download/ChessLab-mac-arm64.dmg) |
 | Older Mac with an Intel chip | [ChessLab for Intel Macs](https://github.com/tdickers22-lgtm/chesslab-app/releases/latest/download/ChessLab-mac-x64.dmg) |
 | Windows 10 or 11 | [ChessLab for Windows](https://github.com/tdickers22-lgtm/chesslab-app/releases/latest/download/ChessLab-win-x64.exe) |
+
+**Linux:** use the website.
 
 **Mac:** open the file and drag ChessLab to Applications. Not sure which Mac you have? Apple menu, About This Mac. If it says Chip, take the first one.
 
@@ -27,10 +37,12 @@ Then type your chess.com name. There is no password and no account.
 - Lessons, and 13 free classic books with a board beside the page
 - Play against the engine, and an analysis board one click away
 
-Everything stays on your computer. ChessLab asks chess.com for your public games and Lichess for some endgame answers. If you connect an AI account, your questions go there. Nothing else.
+Everything stays on your computer, with the website in your browser. ChessLab asks chess.com for your public games and Lichess for some endgame answers. If you connect an AI account, your questions go there. Nothing else.
 
 **Coach (optional):** connect an AI account in Settings, Coach, and ChessLab explains your moves in words. It takes a key from OpenAI, Google Gemini (free keys), Anthropic, OpenRouter, xAI, DeepSeek, Mistral, Groq or any service with the OpenAI chat format, and models on your own computer through Ollama. Claude Code and Codex work too if you are signed in there. Without any of them you get Stockfish cards.
 
 ## Build it yourself
 
-Node 24. `npm ci`, `npm run web`, `npm run stage`, `npm start`.
+The app, with Node 24: `npm ci`, `npm run web`, `npm run stage`, `npm start`.
+
+The website: `npm ci`, `npm ci --prefix site`, `node site/get.mjs site/stage`, then `node site/build.mjs site/dist --seed site/stage/content --pack site/stage/puzzles`. The folder `site/dist` goes on any static web host.

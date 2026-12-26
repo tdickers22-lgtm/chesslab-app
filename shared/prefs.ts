@@ -1,3 +1,4 @@
+import { SITE } from './where';
 import edition from './edition.json';
 
 export type PrefSection =
@@ -169,14 +170,17 @@ export const OTHER_ROWS: readonly OtherRow[] = [
   { id: 'data.parked', section: 'data', label: 'Parked mistakes', note: 'Old cards of My mistakes that are not asked. Bring them back or undo it.', words: 'deck cards undo restore retired triage' },
   { id: 'data.backup', section: 'data', label: 'Back up now', words: 'save copy backup' },
   { id: 'data.restore', section: 'data', label: 'Go back to a backup', words: 'restore undo backup' },
-  { id: 'data.export', section: 'data', label: 'Export everything', note: 'Games, attempts and course progress as one database file.', words: 'download database save export games' },
+  { id: 'data.export', section: 'data', label: 'Export everything', note: 'Games, answers, ratings and settings as one file. Any other ChessLab can open it, the website too.', words: 'download database save export games move computer transfer' },
+  { id: 'data.bring', section: 'data', label: 'Open a ChessLab file', note: 'An export from another computer or from the website.', words: 'import load move computer transfer restore database upload' },
   { id: 'data.exportPrefs', section: 'data', label: 'Export settings', note: 'A small text file.', words: 'download preferences export' },
 ];
 
+const NOT_ON_THE_SITE = ['sync.batteryPause', 'coach.fallback', 'coach.ollama'], ONLY_ON_THE_SITE: string[] = [];
+
 export function settingRows(): Array<{ id: string; section: PrefSection; label: string; note?: string; words?: string }> {
-  return PREF_SECTIONS.filter((x) => !(edition.noSettings as string[]).includes(x.id)).flatMap(({ id }) => [
+  return PREF_SECTIONS.filter((x) => !(edition.noSettings as string[]).includes(x.id) && !(SITE && x.id === 'phone')).flatMap(({ id }) => [
     ...prefsOf(id).map((k) => { const d = prefDef(k); return { id: k as string, section: id, label: d.label, note: d.note, words: d.words }; }),
-    ...OTHER_ROWS.filter((r) => r.section === id),
+    ...OTHER_ROWS.filter((r) => r.section === id && !(SITE ? NOT_ON_THE_SITE : ONLY_ON_THE_SITE).includes(r.id)),
   ]);
 }
 

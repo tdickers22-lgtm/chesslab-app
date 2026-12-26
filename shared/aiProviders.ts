@@ -6,14 +6,16 @@ export interface AiProvider {
   keys: string;
   note?: string;
 
+  siteNote?: string;
+
   prefer: RegExp[];
 
   keyless?: true;
 }
 export const AI_PROVIDERS: readonly AiProvider[] = [
-  { id: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', keys: 'platform.openai.com/api-keys', note: 'A ChatGPT plan does not include a key. With ChatGPT Plus, install Codex and sign in there instead.', prefer: [/^gpt-[\d.]+$/, /^gpt-[\d.]+-(?!.*(mini|nano|pro))/, /^gpt-/] },
+  { id: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', keys: 'platform.openai.com/api-keys', note: 'A ChatGPT plan does not include a key. With ChatGPT Plus, install Codex and sign in there instead.', siteNote: 'A ChatGPT plan does not include a key. The app for Mac and Windows can use the plan itself, through Codex.', prefer: [/^gpt-[\d.]+$/, /^gpt-[\d.]+-(?!.*(mini|nano|pro))/, /^gpt-/] },
   { id: 'google', label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', keys: 'aistudio.google.com/apikey', note: 'Google gives free keys with a daily limit.', prefer: [/gemini-[\d.]+-flash$/, /gemini-[\d.]+-pro$/, /gemini-[\d.]+-flash(?!.*(lite|image|live|tts))/, /gemini/] },
-  { id: 'anthropic', label: 'Anthropic Claude', base: 'https://api.anthropic.com', keys: 'platform.claude.com/settings/keys', note: 'A Claude plan does not include a key. With Claude Pro, install Claude Code and sign in there instead.', prefer: [/^claude-opus-[\d-]+$/, /^claude-sonnet-[\d-]+$/, /^claude-/] },
+  { id: 'anthropic', label: 'Anthropic Claude', base: 'https://api.anthropic.com', keys: 'platform.claude.com/settings/keys', note: 'A Claude plan does not include a key. With Claude Pro, install Claude Code and sign in there instead.', siteNote: 'A Claude plan does not include a key. The app for Mac and Windows can use the plan itself, through Claude Code.', prefer: [/^claude-opus-[\d-]+$/, /^claude-sonnet-[\d-]+$/, /^claude-/] },
   { id: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keys: 'openrouter.ai/keys', note: 'One key for nearly every model.', prefer: [/^anthropic\/claude-sonnet-[\d.]+$/, /^openai\/gpt-[\d.]+$/, /^google\/gemini-[\d.]+-flash$/] },
   { id: 'xai', label: 'xAI Grok', base: 'https://api.x.ai/v1', keys: 'console.x.ai', prefer: [/^grok-[\d.-]+$/, /^grok-(?!.*(mini|image|code))/, /^grok/] },
   { id: 'deepseek', label: 'DeepSeek', base: 'https://api.deepseek.com/v1', keys: 'platform.deepseek.com/api_keys', prefer: [/^deepseek-chat$/, /^deepseek/] },

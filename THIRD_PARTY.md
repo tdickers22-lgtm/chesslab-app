@@ -5,9 +5,12 @@ ChessLab itself is free software under the GNU GPL, version 3 (see LICENSE). Its
 | Part | Licence | Source |
 |---|---|---|
 | Stockfish 18 | GPL 3 | https://github.com/official-stockfish/Stockfish/tree/sf_18 |
+| Stockfish 19 lite (the website) | GPL 3 | web/pocket-assets/stockfish-source.txt |
 | chessground | GPL 3 | https://github.com/lichess-org/chessground |
 | Lichess puzzles | CC0 | https://database.lichess.org |
 | Lichess opening names | CC0 | https://github.com/lichess-org/chess-openings |
+| SQLite, sqlite-wasm (the website) | public domain, Apache 2.0 | https://github.com/sqlite/sqlite-wasm |
+| buffer (the website) | MIT | https://github.com/feross/buffer |
 | Node.js | MIT | https://github.com/nodejs/node |
 | Electron | MIT | https://github.com/electron/electron |
 | better-sqlite3, chess.js, express, React, ts-fsrs, ws, tsx, Vite, pdf.js, Anthropic SDK | MIT, BSD, ISC or Apache 2.0 | npm |

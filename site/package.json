@@ -1,0 +1,10 @@
+{
+  "name": "chesslab-site",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "buffer": "6.0.3",
+    "esbuild": "0.28.1"
+  }
+}

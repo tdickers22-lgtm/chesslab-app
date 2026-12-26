@@ -1,3 +1,4 @@
+import { SITE } from '../../../shared/where';
 import { api } from './api';
 import type { ChesslabConfig, ConfigView, FieldSpec, ReviewBackend, ReviewEffort, ReviewFallback, SyncMode } from '../../../server/config';
 import type { ChainView, WallView } from '../../../server/review/status';
@@ -74,6 +75,8 @@ export const BACKEND_CHOICES: ReadonlyArray<{ value: ReviewBackend; label: strin
   { value: 'card', label: 'Stockfish card only, no model' },
 ];
 
+export const backendChoices = (site = SITE) => (site ? BACKEND_CHOICES.filter((c) => ['auto', 'key', 'card'].includes(c.value)) : BACKEND_CHOICES);
+
 export const FALLBACK_CHOICES: ReadonlyArray<{ value: ReviewFallback; label: string }> = [
   { value: 'codex', label: 'GPT-6.2 Astra, through your Codex plan' },
   { value: 'none', label: 'Nobody: the Stockfish card' },
@@ -147,11 +150,12 @@ export interface SyncStatus {
   listAsOf?: number | null;
 
   notListed?: number | null;
+
+  awaited?: boolean;
+  nextCopyAt?: number | null;
 }
 
 const at = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-const OLD_LIST_MS = 3 * 60_000;
 
 export function fetchSyncStatus(): Promise<SyncStatus> {
   return api<SyncStatus>('/sync/status');
@@ -171,8 +175,8 @@ export function syncLine(s: SyncStatus, now = Date.now()): string {
   else parts.push('Not synced yet');
   if (s.mode === 'off') parts.push('automatic sync is off');
   if (!s.fetching && (s.offline || s.lastFetchError)) parts.push('chess.com did not answer last time');
-  else if (s.notListed) parts.push(`chess.com has not published your game from ${at(s.notListed)} yet, it will show up here by itself`);
-  else if (s.listAsOf && last && last - s.listAsOf > OLD_LIST_MS) parts.push(`chess.com's list is still from ${at(s.listAsOf)}`);
+  else if (s.notListed) parts.push(`chess.com has not published your game from ${at(s.notListed)} yet, it will show up here by itself${s.nextCopyAt && s.nextCopyAt > now ? ` at ${at(s.nextCopyAt)}` : ''}`);
+  else if (s.awaited && s.listAsOf && s.nextCopyAt && s.nextCopyAt > now) parts.push(`chess.com's list is from ${at(s.listAsOf)}, a game you just finished shows up by itself at ${at(s.nextCopyAt)}`);
   if (s.analysing) parts.push('analysing a game');
   if (s.queuedAnalysis > 0) parts.push(`${s.queuedAnalysis} ${s.queuedAnalysis === 1 ? 'game' : 'games'} waiting for analysis`);
   if (s.mode !== 'off' && !s.fetching && s.nextFetchInMs != null) parts.push(`next check in ${duration(s.nextFetchInMs)}`);

@@ -1,13 +1,17 @@
+import { SITE } from '../../../shared/where';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { OTHER_ROWS, PREF_SECTIONS, isPrefKey, settingRows } from '../../../shared/prefs';
 import { plain } from '../../../shared/search';
+import BringFile from '../components/BringFile';
+import { KEEP_TEXT, useKeepNote } from '../lib/site';
+import { openAnew } from '../lib/bring';
 import AiAccount from './settings/AiAccount';
 import PlayerName from './settings/PlayerName';
 import { api } from '../lib/api';
 import { prefs } from '../lib/settings';
 import {
-  BACKEND_CHOICES, EFFORT_CHOICES, FALLBACK_CHOICES, ago, chainLines, checkNumber, coachLine, fetchConfig, fetchReviewStatus, fetchSyncStatus,
+  backendChoices, EFFORT_CHOICES, FALLBACK_CHOICES, ago, chainLines, checkNumber, coachLine, fetchConfig, fetchReviewStatus, fetchSyncStatus,
   saveConfig, syncLine, syncNow, testCoach, usageLine,
   type ConfigPatch, type ConfigView, type FieldSpec, type ReviewStatus, type SyncStatus,
 } from '../lib/configApi';
@@ -19,7 +23,7 @@ import { Sheet } from '../ui/Sheet';
 import { toast } from '../ui/Toast';
 
 interface Backup { file: string; size: number; ts: number }
-interface BackupList { backups: Backup[]; pending: unknown }
+interface BackupList { backups: Backup[]; pending: unknown; restarts?: boolean }
 interface PhoneStatus { lastSync?: number | null }
 
 const when = (ts: number) => new Date(ts).toLocaleString('en-US', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -44,7 +48,7 @@ function NumberField({ value, spec, onCommit, label }: { value: number; spec: Fi
 }
 
 export default function Settings() {
-  const { hash, key } = useLocation();
+  const { hash, key } = useLocation(), keep = useKeepNote();
   const target = decodeURIComponent(hash.slice(1));
   const [find, setFind] = useState('');
   const [view, setView] = useState<ConfigView | null>(null);
@@ -101,7 +105,7 @@ export default function Settings() {
           setTimeout(loadSync, 1500);
         }}>Sync now</Button>, note: sync ? syncLine(sync) : undefined };
       case 'coach.account': return { control: <AiAccount onChange={() => { fetchConfig().then(setView).catch(() => {  }); loadCoach(); }} /> };
-      case 'coach.backend': return { control: cfg ? <Select label="Who answers" value={cfg.review.backend} options={BACKEND_CHOICES} onChange={(backend) => save({ review: { backend } })} /> : waiting, note: coach ? coachLine(coach) : undefined };
+      case 'coach.backend': return { control: cfg ? <Select label="Who answers" value={cfg.review.backend} options={backendChoices()} onChange={(backend) => save({ review: { backend } })} /> : waiting, note: coach ? coachLine(coach) : undefined };
       case 'coach.fallback': return { control: cfg ? <Select label="If that one cannot answer" value={cfg.review.fallback} options={FALLBACK_CHOICES} onChange={(fallback) => save({ review: { fallback } })} /> : waiting };
       case 'coach.effort': return { control: cfg ? <Select label="Effort" value={cfg.review.effort} options={EFFORT_CHOICES} onChange={(effort) => save({ review: { effort } })} /> : waiting };
       case 'coach.dailyCap': return { control: cfg ? <NumberField label="Answers per day" value={cfg.review.dailyCap} spec={limits?.review.dailyCap} onCommit={(dailyCap) => save({ review: { dailyCap } })} /> : waiting, note: coach ? usageLine(coach) : undefined };
@@ -115,7 +119,8 @@ export default function Settings() {
         note: backups?.backups.length ? `${backups.backups.length} kept, the newest from ${when(backups.backups[0].ts)}.` : 'No backup yet.' };
       case 'data.restore': return { control: <Button variant="plain" disabled={!backups?.backups.length} onClick={() => setRestore({ open: true, pick: null })}>Choose a backup</Button>,
         note: backups?.pending ? 'One is chosen and comes back when ChessLab starts again.' : undefined };
-      case 'data.export': return { control: <a className="ui-btn plain" href="/api/backup/export">Export</a> };
+      case 'data.export': return { control: <a className="ui-btn plain" href="/api/backup/export">Export</a>, note: keep ? `${KEEP_TEXT[keep]} This file keeps everything too.` : undefined };
+      case 'data.bring': return { control: <BringFile label="Choose a file" /> };
       case 'data.exportPrefs': return { control: <Button variant="plain" onClick={() => {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([`${JSON.stringify({ settings: prefs(), server: cfg }, null, 2)}\n`], { type: 'application/json' }));
@@ -158,9 +163,9 @@ export default function Settings() {
       <Sheet open={restore.open} onClose={() => setRestore({ open: false, pick: null })} title={restore.pick ? 'Go back to this backup?' : 'Go back to a backup'}>
         {restore.pick ? (
           <>
-            <p>Everything ChessLab stored after {when(restore.pick.ts)} will be gone: games, answers, course progress. It happens the next time ChessLab starts. The database of today is kept as a copy.</p>
+            <p>Everything ChessLab stored after {when(restore.pick.ts)} will be gone: games, answers, course progress. {backups?.restarts ? 'ChessLab starts again for it.' : 'It happens the next time ChessLab starts.'} The database of today is kept as a copy.</p>
             <p className="ui-row">
-              <Button variant="danger" onClick={async () => { try { await api('/backup/restore', { json: { file: restore.pick!.file } }); toast('Chosen. It comes back when ChessLab starts again.'); } catch { toast('That backup could not be used.'); } setRestore({ open: false, pick: null }); loadBackups(); }}>Go back to it</Button>
+              <Button variant="danger" onClick={async () => { try { const r = await api<{ restarts?: boolean }>('/backup/restore', { json: { file: restore.pick!.file } }); if (r.restarts) { toast('ChessLab starts again.'); await openAnew(); return; } toast('Chosen. It comes back when ChessLab starts again.'); } catch { toast('That backup could not be used.'); } setRestore({ open: false, pick: null }); loadBackups(); }}>Go back to it</Button>
               <Button variant="plain" onClick={() => setRestore({ open: true, pick: null })}>No</Button>
             </p>
           </>

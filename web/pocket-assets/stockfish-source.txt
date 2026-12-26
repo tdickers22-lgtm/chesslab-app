@@ -1,0 +1,5 @@
+Stockfish 19 Lite, single-threaded, from Stockfish.js v19.0.0.
+Binary release: https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.0
+Corresponding source and build scripts: https://github.com/nmrugg/stockfish.js/tree/v19.0.0
+Upstream engine source: https://github.com/official-stockfish/Stockfish
+License: GNU GPL version 3. See stockfish-license.txt.

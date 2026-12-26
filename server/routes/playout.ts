@@ -1,3 +1,4 @@
+import{ENGINE_NAME}from'../../shared/where';
 import{Router}from'express';
 import{Chess}from'chess.js';
 import{probeLocal}from'../tablebase/local';
@@ -15,7 +16,7 @@ const men=(fen:string)=>fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length;
 const cpOf=(e:EngineEval)=>e.mate!==null&&e.mate!==undefined?(e.mate>0?100000-Math.abs(e.mate):-100000+Math.abs(e.mate)):(e.cp??0);
 
 export function dropReason(his:number,minCp:number,depth:number):string{
- const who=`Stockfish 18 at depth ${depth}`,need=(minCp/100).toFixed(1),one=(Math.abs(his)/100).toFixed(1);
+ const who=`${ENGINE_NAME} at depth ${depth}`,need=(minCp/100).toFixed(1),one=(Math.abs(his)/100).toFixed(1);
  if(his<=-90000)return`${who} now sees a forced mate against you.`;
  if(one==='0.0')return`${who} now calls it level, and you need ${need} pawns in your favour.`;
  if(his<0)return`${who} now has you ${one} pawns behind, and you need ${need} in your favour.`;

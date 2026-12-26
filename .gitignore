@@ -4,3 +4,6 @@ release
 web/dist
 downloads
 release-*
+site/node_modules
+site/stage
+site/dist

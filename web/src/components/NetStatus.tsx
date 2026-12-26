@@ -1,3 +1,4 @@
+import { HERE, SITE } from '../../../shared/where';
 import { pageState } from '../lib/pageState';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NO_ANSWER, api } from '../lib/api';
@@ -148,7 +149,7 @@ function Popover({ st, onClose }: { st: NetState; onClose: () => void }) {
   return (
     <Sheet open title={st.serverDown ? 'ChessLab does not answer' : st.offline ? 'No internet' : 'Online'} onClose={onClose}>
       <p className="ui-muted">{st.detail}</p>
-      {st.serverDown ? <p>Everything here needs the computer ChessLab runs on.</p> : <div className="net-cols">
+      {st.serverDown ? (SITE ? null : <p>Everything here needs the computer ChessLab runs on.</p>) : <div className="net-cols">
         <div>
           <h3>Works without internet</h3>
           <ul>{WORKS.map(([what, why]) => <li key={what}>{what}<span>{why}</span></li>)}</ul>
@@ -190,7 +191,7 @@ export default function NetStatus({ quiet = false }: { quiet?: boolean }) {
     ? 'No internet, training still works'
     : stale
       ? `${sinceSync === null ? 'Never synced' : `Last synced ${ago(sinceSync)} ago`}${queued ? `, ${plural(queued, 'game')} waiting` : ''}`
-      : sinceSync === null ? 'Everything is on this computer' : `Synced ${ago(sinceSync)} ago`;
+      : sinceSync === null ? `Everything is ${HERE}` : `Synced ${ago(sinceSync)} ago`;
 
   return (
     <>

@@ -27,9 +27,9 @@ export interface Found { games: any[]; early: boolean }
 export const YOUNG_MS = 60_000;
 const YOUNG_ASKED_MS = 5_000;
 
-const HALF_LIFE_MS = 8 * 60_000;
-
 const LIFE_MS = 30 * 60_000;
+
+const LIST_IDLE_MS = 2 * 60 * 60_000;
 
 const OPEN_AGAIN_MS = 2 * 60_000;
 
@@ -98,29 +98,55 @@ export class LateGames {
 
   private seen = new Map<string, { etag: string | null; asOf: number }>();
   private counted = lastCounted(null);
+  private countedAsOf = 0;
   private openedAt = 0;
+
+  private awaited: { until: number; newest: number } | null = null;
 
   listAsOf: number | null = null;
 
-  reset(): void { this.seen.clear(); this.counted = lastCounted(null); this.openedAt = 0; this.listAsOf = null; }
+  reset(): void { this.seen.clear(); this.counted = lastCounted(null); this.countedAsOf = this.openedAt = 0; this.awaited = null; this.listAsOf = null; }
 
   listed(asOf: number): void { this.listAsOf = Math.max(this.listAsOf ?? 0, asOf); }
 
-  async *look(io: LateIo, now: number, why: LookFor): AsyncGenerator<Found> {
-    const old = now - (this.listAsOf ?? 0);
-    if (old < (why === 'asked' ? YOUNG_ASKED_MS : why === 'open' ? YOUNG_MS : HALF_LIFE_MS)) return;
+  awaits(io: Pick<LateIo, 'newestStored'>, now: number): boolean {
+    if (this.awaited && (now > this.awaited.until || io.newestStored() > this.awaited.newest)) this.awaited = null;
+    return this.awaited !== null;
+  }
+
+  async listCanWait(io: Pick<LateIo, 'stats' | 'newestStored'>, now: number, why: LookFor): Promise<boolean> {
+    if (this.listAsOf === null || why === 'asked') return false;
+    const same = now - this.listAsOf < LIFE_MS;
+    if (why === 'timer' && same) return true;
+    if (this.awaits(io, now) || now - this.listAsOf > LIST_IDLE_MS || this.missing(io.newestStored()) !== null) return false;
+    const countedAt = await this.count(io, now);
+    return this.missing(io.newestStored()) === null && (why === 'timer' || now - countedAt < YOUNG_ASKED_MS);
+  }
+
+  private async count(io: Pick<LateIo, 'stats'>, now: number): Promise<number> {
+    if (now - this.countedAsOf < LIFE_MS) return this.countedAsOf;
     const stats = await io.stats(), last = lastCounted(stats.body);
     if (last.end > this.counted.end) this.counted = last;
+    return (this.countedAsOf = stats.asOf);
+  }
+
+  async *look(io: LateIo, now: number, why: LookFor): AsyncGenerator<Found> {
+    if (this.awaits(io, now)) why = 'asked';
+    const old = now - (this.listAsOf ?? 0);
+    if (old < (why === 'asked' ? YOUNG_ASKED_MS : YOUNG_MS)) { this.await_(io, now, why); return; }
+    const countedAt = await this.count(io, now);
     const missing = this.missing(io.newestStored());
     if (missing === null) {
       if (why === 'timer') return;
-      if (why === 'open' && (now - stats.asOf < YOUNG_MS || now - this.openedAt < OPEN_AGAIN_MS)) return;
+      if (why === 'open' && (now - countedAt < YOUNG_MS || now - this.openedAt < OPEN_AGAIN_MS)) return;
     }
     this.openedAt = now;
 
     const d = new Date(missing ?? now), year = d.getUTCFullYear(), month = d.getUTCMonth() + 1;
     const newest = io.newestStored(), after = newest - 86_400;
-    for (const what of this.order([`${year}-${month}`, ...io.controls(missing === null ? null : this.counted.timeClass)], now)) {
+
+    const all = [`${year}-${month}`, ...io.controls(missing === null ? null : this.counted.timeClass)].filter((w) => now - (this.seen.get(w)?.asOf ?? 0) >= LIFE_MS);
+    for (const what of all) {
       const etag = this.seen.get(what)?.etag ?? null, whole = what.includes('-');
       const copy = whole ? await io.monthPgn(year, month, etag) : await io.ofControl(what, etag);
       this.seen.set(what, { etag: copy.etag ?? etag, asOf: copy.asOf });
@@ -129,18 +155,17 @@ export class LateGames {
         : (copy.body?.games ?? []).filter((g) => g.end_time > after).map(withId);
       if (games.length) yield { games, early: whole };
 
-      if (missing === null ? now - copy.asOf < YOUNG_MS && (whole || games.some((g) => g.end_time > newest)) : this.missing(io.newestStored()) === null) return;
+      if (missing === null ? now - copy.asOf < YOUNG_MS && (whole || games.some((g) => g.end_time > newest)) : this.missing(io.newestStored()) === null) break;
     }
+    this.await_(io, now, why, newest);
+  }
+  private await_(io: LateIo, now: number, why: LookFor, newest = io.newestStored()): void {
+    if (why === 'asked' && !this.awaited && io.newestStored() === newest) this.awaited = { until: now + LIFE_MS + SETTLE_MS, newest };
   }
 
-  private order(all: string[], now: number): string[] {
-    const asOf = (w: string) => this.seen.get(w)?.asOf ?? 0;
-    const free = all.filter((w) => now - asOf(w) > LIFE_MS);
-    return free.length ? free : [...all].sort((a, b) => asOf(a) - asOf(b)).slice(0, 1);
-  }
-
-  newestAnswer(): number | null {
-    return Math.max(this.listAsOf ?? 0, ...[...this.seen.values()].map((c) => c.asOf)) || null;
+  nextCopy(io: Pick<LateIo, 'controls'>, now: number): number | null {
+    const d = new Date(now), all = [this.listAsOf ?? 0, ...[`${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`, ...io.controls(null).slice(0, 1)].map((w) => this.seen.get(w)?.asOf ?? 0)];
+    return Math.min(...all) + LIFE_MS;
   }
 
   missing(newestStored: number): number | null {

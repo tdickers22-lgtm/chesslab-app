@@ -6,6 +6,9 @@ export const LIVE_DB = DB_PATH;
 export const STAGE_PATH = path.join(DATA_DIR, 'chesslab.db.pending-restore');
 export const MARKER_PATH = path.join(DATA_DIR, 'chesslab.restore.json');
 
+export const CARRIED = ['player.json', 'prefs.json'] as const;
+export type Carried = Partial<Record<(typeof CARRIED)[number], string>>;
+
 export function pendingRestore(): { file: string; at: number } | null {
   try {
     if (!fs.existsSync(MARKER_PATH) || !fs.existsSync(STAGE_PATH)) return null;
@@ -31,6 +34,8 @@ export function applyStagedRestore(): boolean {
 
       }
     }
+    const { carried } = JSON.parse(fs.readFileSync(MARKER_PATH, 'utf8')) as { carried?: Carried };
+    for (const k of CARRIED) if (typeof carried?.[k] === 'string') fs.writeFileSync(path.join(DATA_DIR, k), carried[k]);
     fs.rmSync(STAGE_PATH, { force: true });
     fs.rmSync(MARKER_PATH, { force: true });
     console.log('[backup] restore applied');

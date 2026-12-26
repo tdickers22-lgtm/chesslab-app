@@ -1,7 +1,10 @@
+import { APP_PAGE, SITE } from '../../../shared/where';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { errText } from '../lib/api';
 import { choosePlayer, lookPlayer, type FoundPlayer } from '../lib/player';
+import { KEEP_TEXT, keepData, useKeepNote } from '../lib/site';
+import BringFile from '../components/BringFile';
 import { Button } from '../ui/Button';
 import './welcome.css';
 
@@ -11,7 +14,7 @@ const ratingLine = ({ ratings: r }: FoundPlayer): string => {
 };
 
 export default function Welcome() {
-  const go = useNavigate();
+  const go = useNavigate(), keep = useKeepNote();
   const [name, setName] = useState('');
   const [found, setFound] = useState<FoundPlayer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,6 +31,7 @@ export default function Welcome() {
   const start = async () => {
     if (!found || busy) return;
     setBusy(true); setError('');
+    keepData();
     try { await choosePlayer(found.name); go('/', { replace: true }); } catch (err) { setError(errText(err)); setBusy(false); }
   };
 
@@ -43,13 +47,18 @@ export default function Welcome() {
             <p className="ui-muted">No password. chess.com shows every player's games to anyone.</p>
             {error && <p className="ui-error" role="alert">{error}</p>}
             <Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Looking' : 'Continue'}</Button>
+            <div className="wel-more">
+              <BringFile fresh label="I have a ChessLab file" />
+              {SITE && <p className="ui-muted">ChessLab runs in this browser, with nothing to install. There is also an <a href={APP_PAGE} target="_blank" rel="noreferrer">app for Mac and Windows</a>: more puzzles, a faster engine, and your files on your own disk.</p>}
+            </div>
           </form>
         ) : (
           <div>
             <p className="wel-name">{found.name}</p>
             <p className="ui-muted">{ratingLine(found)}</p>
             <p>ChessLab now gets your games and looks at the newest 60 first. You can solve puzzles and play right away. Your own mistakes show up after the first few games, usually within minutes.</p>
-            <p className="ui-muted">Everything stays on this computer.</p>
+            <p className="ui-muted">{SITE ? 'Everything stays in this browser. Nothing is sent to us.' : 'Everything stays on this computer.'}</p>
+            {keep && <p className="wel-keep">{KEEP_TEXT[keep]}</p>}
             {error && <p className="ui-error" role="alert">{error}</p>}
             <div className="wel-actions">
               <Button onClick={start} disabled={busy}>{busy ? 'Starting' : 'This is me, start'}</Button>

@@ -1,0 +1,13 @@
+export const sep = '/', delimiter = ':';
+export const normalize = (p: string): string => { const abs = p.startsWith('/'), out: string[] = []; for (const x of p.split('/')) { if (!x || x === '.') continue; if (x === '..' && out.length && out.at(-1) !== '..') out.pop(); else if (x !== '..' || !abs) out.push(x); } return (abs ? '/' : '') + out.join('/') || (abs ? '/' : '.'); };
+export const isAbsolute = (p: string): boolean => p.startsWith('/');
+export const join = (...a: string[]): string => normalize(a.filter(Boolean).join('/'));
+export const resolve = (...a: string[]): string => { let r = ''; for (const p of a.reverse()) { if (!p) continue; r = r ? `${p}/${r}` : p; if (p.startsWith('/')) return normalize(r); } return normalize(`/app/${r}`); };
+export const dirname = (p: string): string => { const i = p.replace(/\/+$/, '').lastIndexOf('/'); return i > 0 ? p.slice(0, i) : i === 0 ? '/' : '.'; };
+export const basename = (p: string, ext = ''): string => { const b = p.replace(/\/+$/, '').split('/').pop()!; return ext && b.endsWith(ext) ? b.slice(0, -ext.length) : b; };
+export const extname = (p: string): string => { const b = basename(p), i = b.lastIndexOf('.'); return i > 0 ? b.slice(i) : ''; };
+export const relative = (a: string, b: string): string => { const x = resolve(a).split('/').filter(Boolean), y = resolve(b).split('/').filter(Boolean); while (x.length && x[0] === y[0]) { x.shift(); y.shift(); } return [...x.map(() => '..'), ...y].join('/'); };
+export const parse = (p: string) => ({ root: isAbsolute(p) ? '/' : '', dir: dirname(p), base: basename(p), ext: extname(p), name: basename(p, extname(p)) });
+const path: any = { sep, delimiter, normalize, isAbsolute, join, resolve, dirname, basename, extname, relative, parse };
+path.posix = path;
+export default path;

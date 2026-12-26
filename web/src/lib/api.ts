@@ -1,3 +1,4 @@
+import { SITE } from '../../../shared/where';
 export async function api<T = any>(path: string, opts?: RequestInit & { json?: any }): Promise<T> {
   const init: RequestInit = { ...opts };
   if (opts?.json !== undefined) {
@@ -18,7 +19,7 @@ export async function api<T = any>(path: string, opts?: RequestInit & { json?: a
   return res.json();
 }
 
-export const NO_ANSWER = 'ChessLab does not answer. Is the computer it runs on switched on?';
+export const NO_ANSWER = SITE ? 'ChessLab does not answer. Load the page again.' : 'ChessLab does not answer. Is the computer it runs on switched on?';
 
 function said(body: string, data: unknown, status: number): string {
   const j = data as { note?: string; error?: string } | null | undefined;
