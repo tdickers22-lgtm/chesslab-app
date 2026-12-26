@@ -1,5 +1,5 @@
 import { pageState } from '../lib/pageState';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NO_ANSWER, api } from '../lib/api';
 import { NEEDS, WORKS, needsHeading } from '../lib/offlineStory';
 import { Button } from '../ui/Button';
@@ -26,6 +26,9 @@ export interface SyncInfo {
   pendingAnalysis: number;
   nextRunInMs: number | null;
   ratedOnlyNews?: boolean;
+  fetching?: boolean;
+  analysing?: boolean;
+  analysedTotal?: number;
 }
 export interface NetState {
   net: NetInfo | null;
@@ -58,6 +61,9 @@ function emit(patch: Partial<NetState>): void {
 
 let touchedAt = Date.now();
 
+const SOON_MS = 8_000;
+let soon: number | undefined;
+
 async function refresh(): Promise<void> {
 
   const [n, s] = await Promise.allSettled([api<NetInfo>('/health/net'), api<SyncInfo>(`/sync/status?page=${pageState(document.hidden, Date.now() - touchedAt)}`)]);
@@ -66,6 +72,14 @@ async function refresh(): Promise<void> {
     sync: s.status === 'fulfilled' ? s.value : state.sync,
     serverDown: n.status === 'rejected' && s.status === 'rejected',
   });
+  window.clearTimeout(soon);
+  if (s.status === 'fulfilled' && (s.value.fetching || s.value.analysing) && !document.hidden) soon = window.setTimeout(() => { void refresh(); }, SOON_MS);
+}
+
+async function back(): Promise<void> {
+  touchedAt = Date.now();
+  await api('/sync/refresh', { json: {} }).catch(() => {  });
+  void refresh();
 }
 
 function start(): void {
@@ -76,9 +90,10 @@ function start(): void {
   window.addEventListener('offline', kick);
   const touched = () => { touchedAt = Date.now(); };
   for (const e of ['pointerdown', 'pointermove', 'keydown', 'scroll']) window.addEventListener(e, touched, { passive: true, capture: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { touched(); void refresh(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void back(); });
   window.setInterval(() => { void refresh(); }, POLL_MS);
   void refresh();
+  void back();
 }
 
 function subscribe(cb: () => void): () => void {
@@ -89,6 +104,18 @@ function subscribe(cb: () => void): () => void {
 
 export function useNet(): NetState {
   return useSyncExternalStore(subscribe, () => state, () => state);
+}
+
+export function useArrivals(cb: () => void): void {
+  const { sync } = useNet();
+  const key = sync ? `${sync.totalGames}/${sync.analysedTotal ?? 0}` : null;
+  const last = useRef<string | null>(null), call = useRef(cb);
+  call.current = cb;
+  useEffect(() => {
+    if (key === null) return;
+    if (last.current !== null && last.current !== key) call.current();
+    last.current = key;
+  }, [key]);
 }
 
 export function useOffline(): boolean {

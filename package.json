@@ -1,7 +1,7 @@
 {
   "name": "chesslab",
   "productName": "ChessLab",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Chess training from your own chess.com games",
   "author": "ChessLab",
   "license": "GPL-3.0-only",

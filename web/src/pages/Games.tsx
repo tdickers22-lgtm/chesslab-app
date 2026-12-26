@@ -3,6 +3,7 @@ import { Link, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, errText } from '../lib/api';
 import { REFRESH_PAGES, keepList, keptList, listQuery as listQueryOf, nextPage, refreshed, withPage } from '../lib/gamesList';
 import type { MoveClass } from '../lib/reviewApi';
+import { useArrivals } from '../components/NetStatus';
 import { fetchSyncStatus, syncLine, syncNow, type SyncStatus } from '../lib/configApi';
 import { Button, ButtonLink } from '../ui/Button';
 import Chip from '../ui/Chip';
@@ -137,6 +138,7 @@ function SyncBar({ onNewGames, onSynced }: { onNewGames: (ids: string[]) => void
     return s;
   }, [onNewGames]);
 
+  useArrivals(() => { read().catch(() => {}); onSynced(); });
   useEffect(() => {
     read().catch(() => {});
     return () => window.clearTimeout(pollRef.current);

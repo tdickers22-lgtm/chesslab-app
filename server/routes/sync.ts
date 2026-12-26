@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/index';
 import {
-  getSyncStatus, runSyncCycle, startAutoSyncLoop, resetSyncBackoff, legacyLoopStarted, unseenGameIds, markGamesSeen,
+  getSyncStatus, runSyncCycle, startAutoSyncLoop, resetSyncBackoff, legacyLoopStarted, unseenGameIds, markGamesSeen, listState,
 } from '../sync/index';
 import * as light from '../sync/light';
 import { ratedOnlySince } from '../sync/ratedFlag';
@@ -54,6 +54,8 @@ router.get('/status', (req, res) => {
     lastFetchError: l.lastFetchError,
 
     newestGameTs: newest == null ? null : newest * 1000,
+
+    ...listState(),
 
     newSinceVisit: unseen.length,
     newGameIds: unseen.slice(-NEW_IDS_IN_STATUS),

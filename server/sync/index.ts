@@ -4,6 +4,7 @@ import { absorbNewMistakes } from '../model/index';
 import { markNetOk, markNetFail, isOffline } from '../net/reachability';
 import { CLIENT_NAME as USER_AGENT } from '../net/client';
 import { ingestRecords, type NewGame } from './ingest';
+import { LateGames, type Copy, type LateIo, type LookFor } from './late';
 import { playerName } from '../../shared/identity';
 
 export function chesscomApiBase(): string {
@@ -69,6 +70,37 @@ export function resetPlayerCheck(): void { playerCheck = null; }
 
 export class RateLimited extends Error {}
 
+export const late = new LateGames();
+
+const madeAt = (res: Response, now: number) => now - Math.max(0, Number(res.headers.get('age')) || 0) * 1000;
+
+async function copyOf<T>(path: string, etag: string | null, read: (res: Response) => Promise<T>): Promise<Copy<T>> {
+  const url = `${chesscomApiBase()}/pub/player/${encodeURIComponent(playerName().toLowerCase())}/${path}`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': USER_AGENT, ...(etag ? { 'If-None-Match': etag } : {}) },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (res.status === 429) throw new RateLimited(`rate limited (429) fetching ${url}`);
+  if (!res.ok && res.status !== 304 && res.status !== 404) throw new Error(`HTTP ${res.status} fetching ${url}`);
+  return { body: res.ok ? await read(res) : null, asOf: madeAt(res, Date.now()), etag: res.headers.get('etag') };
+}
+const FROM_CHESSCOM = "COALESCE(source, 'chesscom') = 'chesscom' AND time_class IN ('rapid', 'blitz', 'bullet')";
+const newestStmt = db.prepare(`SELECT MAX(end_time) FROM games WHERE ${FROM_CHESSCOM}`).pluck();
+
+const controlsStmt = db.prepare(`SELECT time_control FROM games
+  WHERE ${FROM_CHESSCOM} AND (? IS NULL OR time_class = ?) AND end_time > ? AND time_control NOT LIKE '%/%'
+  GROUP BY time_control ORDER BY MAX(end_time) = MAX(MAX(end_time)) OVER () DESC, COUNT(*) DESC LIMIT 2`).pluck();
+const lateIo: LateIo = {
+  stats: () => copyOf('stats', null, (r) => r.json()),
+  monthPgn: (y, m, etag) => copyOf(`games/${y}/${String(m).padStart(2, '0')}/pgn`, etag, (r) => r.text()),
+  ofControl: (control, etag) => copyOf(`games/live/${control.replace('+', '/')}${control.includes('+') ? '' : '/0'}`, etag, (r) => r.json()),
+  newestStored: () => Number(newestStmt.get()) || 0,
+  controls: (timeClass) => controlsStmt.all(timeClass, timeClass, lateIo.newestStored() - 60 * 86_400) as string[],
+};
+
+export const listState = (): { listAsOf: number | null; notListed: number | null } =>
+  ({ listAsOf: late.newestAnswer(), notListed: late.missing(lateIo.newestStored()) });
+
 const stored = new Map<string, { etag: string | null; modified: string | null }>();
 const answered = new Map<string, { etag: string | null; modified: string | null }>();
 
@@ -81,12 +113,13 @@ export function fetchMonthIfChanged(year: number, month: number): Promise<any[]>
   const url = archiveUrl(year, month);
 
   answered.delete(url);
-  return fetchMonth(year, month, stored.get(url), (v) => answered.set(url, v));
+  return fetchMonth(year, month, stored.get(url), (v) => answered.set(url, v), (asOf) => late.listed(asOf));
 }
 
 export async function fetchMonth(
   year: number, month: number, known?: { etag: string | null; modified: string | null },
   got?: (v: { etag: string | null; modified: string | null }) => void,
+  made?: (asOf: number) => void,
 ): Promise<any[]> {
   const url = archiveUrl(year, month);
   const res = await fetch(url, {
@@ -96,6 +129,7 @@ export async function fetchMonth(
     },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
+  if (res.status === 304 || res.ok) made?.(madeAt(res, Date.now()));
   if (res.status === 304) return [];
   if (res.status === 404) {
     if (!(await playerExists())) {
@@ -184,6 +218,8 @@ export interface ArchiveFetchDeps {
   now?: Date;
 
   fetchMonth?: (year: number, month: number) => Promise<any[]>;
+
+  look?: LookFor;
 }
 
 let loggedFailure: string | null = null;
@@ -202,6 +238,7 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
   const fresh: NewGame[] = [];
   const months: string[] = [];
   let plan: MonthPlan | null = null;
+  let rateLimited = false;
   status.lastNewGames = 0;
   try {
     plan = monthsToCheck(now);
@@ -217,6 +254,19 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
       if (!deps.fetchMonth) monthStored(year, month);
       months.push(`${year}-${String(month).padStart(2, '0')}`);
       status.lastNewGames = fresh.length;
+    }
+
+    if (!deps.fetchMonth && !plan.truncated) try {
+      for await (const { games, early } of late.look(lateIo, Date.now(), deps.look ?? 'timer')) {
+        const more = ingestRecords(games, { early });
+        fresh.push(...more);
+        noteUnseen(more.map((g) => g.id));
+        status.lastNewGames = fresh.length;
+        if (more.length) log(`${more.length} game(s) chess.com's list does not have yet`);
+      }
+    } catch (err) {
+      rateLimited = err instanceof RateLimited;
+      log(`no look past the list: ${(err as Error).message || String(err)}`);
     }
   } catch (err) {
     markNetFail(err, syncHost());
@@ -248,7 +298,7 @@ async function fetchArchivesOnce(deps: ArchiveFetchDeps): Promise<ArchiveFetch> 
   setMeta('last_sync_done', nowIso);
   if (plan.gapFrom) log(`catch-up window clamped: games before ${plan.gapFrom} need scripts/ingest_games.ts`);
   if (fresh.length) log(`ingested ${fresh.length} new game(s) from ${months.join(', ')}`);
-  return { ok: true, months, fresh, error: null, truncated: plan.truncated, gapFrom: plan.gapFrom };
+  return { ok: true, months, fresh, error: null, truncated: plan.truncated, gapFrom: plan.gapFrom, ...(rateLimited && { rateLimited }) };
 }
 
 const isAnalyzed = db.prepare('SELECT analyzed FROM games WHERE id = ?');

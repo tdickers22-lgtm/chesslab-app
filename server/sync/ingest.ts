@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import type { Statement } from 'better-sqlite3';
-import { db } from '../db/index';
+import { db, getMeta, setMeta } from '../db/index';
 import { isMe } from '../../shared/identity';
 import { keepTheirAccuracy } from './theirAccuracy';
 import { archiveKind, type GameKind } from './kind';
@@ -54,8 +54,21 @@ let adoptStmt: Statement | null = null;
 const idKnown = db.prepare('SELECT 1 FROM games WHERE id = ?');
 const urlKnown = db.prepare('SELECT id FROM games WHERE url = ? LIMIT 1').pluck();
 
-export function ingestRecords(records: any[]): NewGame[] {
+const EARLY_KEY = 'sync_early_games';
+function earlyGames(): Set<string> {
+  try { const v = JSON.parse(getMeta(EARLY_KEY) || '[]') as unknown; return new Set(Array.isArray(v) ? v.map(String) : []); }
+  catch { return new Set(); }
+}
+const ratingBefore = db.prepare(`SELECT user_rating FROM games
+  WHERE time_class = ? AND end_time < ? AND COALESCE(source, 'chesscom') = 'chesscom' ORDER BY end_time DESC LIMIT 1`).pluck();
+let settleStmt: Statement | null = null;
+
+export function ingestRecords(records: any[], { early = false }: { early?: boolean } = {}): NewGame[] {
   const fresh: NewGame[] = [];
+  const waiting = earlyGames(), before = waiting.size;
+  let settled = false;
+  settleStmt ??= db.prepare('UPDATE games SET rated = ?, kind = ?, url = ?, user_rating = ?, opp_rating = ? WHERE id = ?');
+  const settle = settleStmt;
   insertStmt ??= db.prepare(`INSERT OR IGNORE INTO games
     (id, url, end_time, time_class, time_control, color, result, result_detail,
      user_rating, opp_rating, opp_name, eco, opening_name, ply_count, pgn, rated, kind)
@@ -74,11 +87,26 @@ export function ingestRecords(records: any[]): NewGame[] {
       if (me.result === 'aborted' || opp.result === 'aborted') continue;
       const id = g.uuid ?? g.url;
 
+      if (!early && waiting.size) {
+        const mine = waiting.has(id) ? id : waiting.has(g.url) ? g.url : null;
+        const said = mine ? archiveKind(g) : null;
+        if (mine && said?.kind) {
+          settle.run(said.rated, said.kind, g.url, me.rating, opp.rating, mine);
+          waiting.delete(mine);
+          settled = true;
+        }
+      }
       if (idKnown.get(id)) continue;
+      const { result, detail } = resultFor(me);
+      if (early) {
+
+        const was = ratingBefore.get(g.time_class, g.end_time) as number | undefined;
+        g.rated = was === undefined || was !== me.rating || result === 'draw';
+      }
       const { rated, kind } = archiveKind(g);
       const pasted = g.url ? urlKnown.get(g.url) : undefined;
+      if (pasted && early) continue;
       if (pasted) { adopt.run(rated, kind, g.end_time, g.time_class, me.rating, opp.rating, pasted); continue; }
-      const { result, detail } = resultFor(me);
       const eco = header(g.pgn, 'ECO') ?? null;
       const opening = openingFromEcoUrl(header(g.pgn, 'ECOUrl'));
       const plies = plyCount(g.pgn);
@@ -88,6 +116,7 @@ export function ingestRecords(records: any[]): NewGame[] {
         me.rating, opp.rating, opp.username, eco, opening, plies, g.pgn, rated, kind,
       );
       if (info.changes > 0) {
+        if (early) waiting.add(id);
         fresh.push({
           id, url: g.url, time_class: g.time_class,
           color: isWhite ? 'white' : 'black', result,
@@ -95,8 +124,8 @@ export function ingestRecords(records: any[]): NewGame[] {
         });
       }
     }
-    keepRated(games);
-    keepTheirAccuracy(games);
+    if (!early) { keepRated(games); keepTheirAccuracy(games); }
+    if (settled || waiting.size !== before) setMeta(EARLY_KEY, JSON.stringify([...waiting].slice(-200)));
   });
   tx(records);
   return fresh;

@@ -12,6 +12,7 @@ import { slot } from '../engine/slot';
 import { batteryState, parseJson, pidAlive, readRecording, userIdleMs, type RecordingInfo } from '../engine/machine';
 import { effectiveSyncMode, getConfig, lightSyncKilled, onConfigChange, type SyncConfig } from '../config';
 import { fetchArchives, legacyLoopStarted, type ArchiveFetch } from './index';
+import type { LookFor } from './late';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -193,7 +194,8 @@ export interface LightDeps {
   killed: () => boolean;
 
   legacy: () => boolean;
-  fetch: (now: Date) => Promise<ArchiveFetch>;
+
+  fetch: (now: Date, look: LookFor) => Promise<ArchiveFetch>;
 
   analyze: (game: { id: string; pgn: string; color: 'white' | 'black' }, ctl?: Partial<RunControl>) => Promise<number>;
 
@@ -263,6 +265,9 @@ export class LightSync {
   private nextFetchAt: number | null = null;
   private nextCycleAt: number | null = null;
   private fetching: Promise<ArchiveFetch> | null = null;
+
+  private next: 'manual' | 'refresh' | null = null;
+  private lastLookTs: number | null = null;
   private cycling: Promise<number> | null = null;
   private checking: Promise<void> | null = null;
   private lastFetchOkTs: number | null = null;
@@ -342,10 +347,11 @@ export class LightSync {
     const run = (async (): Promise<ArchiveFetch> => {
       const at = this.deps.now();
       this.lastFetchAttemptTs = at;
+      if (trigger !== 'timer') this.lastLookTs = at;
       this.persist(LAST_FETCH_ATTEMPT_KEY, at);
       let result: ArchiveFetch;
       try {
-        result = await this.deps.fetch(new Date(at));
+        result = await this.deps.fetch(new Date(at), trigger === 'manual' ? 'asked' : trigger === 'timer' ? 'timer' : 'open');
       } catch (err) {
         result = { ok: false, months: [], fresh: [], error: (err as Error)?.message || String(err), truncated: false, gapFrom: null };
       }
@@ -385,10 +391,10 @@ export class LightSync {
 
   maybeRefresh(): boolean {
     if (!this.started || this.deps.killed() || this.deps.mode() !== 'light') return false;
-    if (this.fetching) return false;
-    if (this.deps.now() < this.limitedUntil) return false;
-    if (this.lastFetchAttemptTs !== null && this.deps.now() - this.lastFetchAttemptTs < OPEN_THROTTLE_MS) return false;
-    void this.fetchNow('refresh');
+    if (this.next || this.deps.now() < this.limitedUntil) return false;
+    if (this.lastLookTs !== null && this.deps.now() - this.lastLookTs < OPEN_THROTTLE_MS) return false;
+    if (this.fetching) this.follow('refresh');
+    else void this.fetchNow('refresh');
     return true;
   }
 
@@ -396,8 +402,15 @@ export class LightSync {
     if (this.deps.killed()) return { started: false, alreadyRunning: false, reason: 'Sync is switched off for this server (CHESSLAB_LIGHTSYNC=0).' };
     if (this.deps.legacy()) return { started: false, alreadyRunning: false, reason: 'The legacy sync loop owns sync in this process.' };
     const alreadyRunning = this.fetching !== null;
-    void this.fetchNow('manual');
+    if (alreadyRunning) this.follow('manual');
+    else void this.fetchNow('manual');
     return { started: !alreadyRunning, alreadyRunning, reason: null };
+  }
+
+  private follow(trigger: 'manual' | 'refresh'): void {
+    const waiting = this.next !== null;
+    if (this.next !== 'manual') this.next = trigger;
+    if (!waiting) void this.fetching!.finally(() => { const t = this.next ?? trigger; this.next = null; void this.fetchNow(t); });
   }
 
   private afterFetch(): void {
@@ -721,7 +734,7 @@ export function defaultLightDeps(): LightDeps {
     killed: () => lightSyncKilled(),
     legacy: () => legacyLoopStarted(),
 
-    fetch: (now) => (playerName() ? fetchArchives({ now }) : Promise.resolve({ ok: true, months: [], fresh: [], error: null, truncated: false, gapFrom: null })),
+    fetch: (now, look) => (playerName() ? fetchArchives({ now, look }) : Promise.resolve({ ok: true, months: [], fresh: [], error: null, truncated: false, gapFrom: null })),
     analyze: (game, ctl) => analyzeGame(game, { priority: 'background', onProgress: ctl?.onProgress, onStage: ctl?.onStage, urgent: () => starterFast() || (ctl?.urgent?.() ?? false), wanted: ctl?.wanted }),
     absorb: () => absorbNewMistakes(),
     load1: () => os.loadavg()[0],

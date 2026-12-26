@@ -8,6 +8,7 @@ import { Chess } from 'chess.js';
 import { sfx } from '../lib/sound';
 import { SPEED_MS, pref, usePrefs } from '../lib/settings';
 import { useStudyBoard } from '../lib/studyTracker';
+import { bendKnightArrows } from '../lib/knightArrow';
 import { MoveMark, type MarkName } from '../ui/MoveMark';
 import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
@@ -156,15 +157,20 @@ export default function Board({
     (captured ? sfx.capture : sfx.move)();
   }, []);
 
+  const drawnOnRef = useRef<string | null>(null), appShapesRef = useRef(false);
+
   const syncBoard = useCallback(() => {
     const api = apiRef.current;
     if (!api) return;
     const { fen, orientation, lastMove, movableColor, blindfold } = propsRef.current;
+    const drawn = drawnOnRef.current === fen && !appShapesRef.current ? api.state.drawable.shapes : [];
+    drawnOnRef.current = fen;
     const turnColor = fen.split(' ')[1] === 'w' ? 'white' : 'black';
     let check = false;
     try { check = new Chess(fen).inCheck(); } catch {  }
     api.set({
       fen,
+      drawable: { shapes: drawn },
       orientation,
       lastMove: lastMove as [Key, Key] | undefined,
       turnColor,
@@ -223,15 +229,17 @@ export default function Board({
         },
       },
     };
+    const stopBending = bendKnightArrows(ref.current);
     apiRef.current = Chessground(ref.current, config);
-    return () => { apiRef.current?.destroy(); apiRef.current = null; };
+    return () => { stopBending(); apiRef.current?.destroy(); apiRef.current = null; };
 
   }, []);
 
   useEffect(() => {
     syncBoard();
     const api = apiRef.current;
-    if (api && shapes) api.setShapes(shapes.map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.brush })));
+    appShapesRef.current = !!shapes?.length;
+    if (api && shapes?.length) api.setShapes(shapes.map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.brush })));
     if (api && (overlays?.length || api.state.drawable.autoShapes.length)) {
       if (overlays?.length) api.set({ drawable: { brushes: { ...api.state.drawable.brushes, ...tokenBrushes(ref.current) } } });
       api.setAutoShapes((overlays ?? []).map((o) => ({ ...o, orig: o.orig as Key, dest: o.dest as Key | undefined }) as DrawShape));

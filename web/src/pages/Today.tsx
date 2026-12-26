@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useArrivals } from '../components/NetStatus';
 import RatedOnlyNote from '../components/RatedOnlyNote';
 import { FOCUS_REFRESH_MS, getToday, pollMs, type TodayPayload } from '../lib/todayApi';
 import { Button } from '../ui/Button';
@@ -53,6 +54,8 @@ export default function Today() {
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, every);
     return () => window.clearInterval(t);
   }, [every, load]);
+
+  useArrivals(load);
 
   usePageBar(null, data ? longDate(data.date) : null);
 

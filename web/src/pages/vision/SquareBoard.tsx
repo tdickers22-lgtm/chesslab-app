@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import { usePref } from '../../lib/settings';
+import { knightPath } from '../../lib/knightArrow';
 import { FILES, fileOf, rankOf, sqName } from './common';
 import type { SBPiece } from './common';
 
@@ -65,7 +66,7 @@ export default function SquareBoard({
         <svg className="varrows" viewBox="0 0 8 8">
           <defs>
             {Object.entries(BRUSH_COLOR).map(([name, color]) => (
-              <marker key={name} id={`vah-${name}`} orient="auto" markerWidth="4" markerHeight="4" refX="1.6" refY="1.25">
+              <marker key={name} id={`vah-${name}`} orient="auto" markerWidth="4" markerHeight="4" refX="0.4" refY="1.25">
                 <path d="M0,0 L0,2.5 L2.2,1.25 Z" style={{ fill: color }} />
               </marker>
             ))}
@@ -80,10 +81,10 @@ export default function SquareBoard({
             const ey = y2 - (dy / len) * shorten;
             const brush = a.brush || 'green';
             return (
-              <line
+              <path
                 key={i}
-                x1={x1} y1={y1} x2={ex} y2={ey}
-                style={{ stroke: BRUSH_COLOR[brush] }} strokeWidth={0.16} strokeLinecap="round"
+                d={knightPath(x1, y1, ex, ey) ?? `M${x1},${y1} L${ex},${ey}`}
+                style={{ stroke: BRUSH_COLOR[brush] }} strokeWidth={0.16} strokeLinecap="round" fill="none"
                 opacity={0.85} markerEnd={`url(#vah-${brush})`}
               />
             );
