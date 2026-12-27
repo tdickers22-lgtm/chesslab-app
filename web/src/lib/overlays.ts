@@ -36,8 +36,6 @@ export interface OverlayShape {
   modifiers?: { lineWidth?: number };
 }
 
-export type OverlayBrush = 'threat' | 'pin' | 'best' | 'line' | 'lineFaint' | 'played';
-
 const SQUARES: string[] = [];
 for (let r = 1; r <= 8; r++) for (const f of 'abcdefgh') SQUARES.push(`${f}${r}`);
 

@@ -119,7 +119,7 @@ export function applyPocketSettings(): void { pocket = true; applySettings(); }
 export function applySettings(): void {
   if (typeof document === 'undefined') return;
   const el = document.documentElement;
-  if (pocket) { el.dataset.theme = 'dark'; return; }
+  if (pocket) { el.dataset.theme = 'dark'; el.dataset.board = 'sand'; return; }
   const theme = current['appearance.theme'] === 'system' ? (dark() ? 'dark' : 'light') : current['appearance.theme'];
   el.dataset.theme = theme;
   el.dataset.board = current['board.theme'];
@@ -152,4 +152,3 @@ export function moveName(text: string): string {
 }
 
 export interface Settings { theme: 'dark' | 'light' | 'system'; sound: boolean; boardCoords: boolean }
-export const getSettings = (): Settings => ({ theme: current['appearance.theme'] as Settings['theme'], sound: current['board.sound'], boardCoords: current['board.coords'] });

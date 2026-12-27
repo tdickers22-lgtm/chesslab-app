@@ -20,14 +20,11 @@ import './puzzles.css';
 interface NextResp { puzzle: Puzzle; probe?: boolean }
 interface Form { today: { solved: number; failed: number }; last: boolean[]; total: number }
 
-const NO_BLOCK = ':blockId';
-
 export default function Puzzles({ fixed, prompt }: { fixed?: string; prompt?: string } = {}) {
   const [params] = useSearchParams(), { key: visit } = useLocation(), nav = useNavigate();
   const his = usePrefs();
   const query = useMemo(() => setQuery(fixed ? parseSet(new URLSearchParams({ theme: fixed })) : setFor(params)), [fixed, params, visit]);
   const set = useMemo(() => parseSet(new URLSearchParams(query)), [query]);
-  const raw = params.get('block'), blockId = raw && raw !== NO_BLOCK ? raw : undefined;
 
   const [data, setData] = useState<NextResp | null>(null);
   const [busy, setBusy] = useState(true);
@@ -35,8 +32,8 @@ export default function Puzzles({ fixed, prompt }: { fixed?: string; prompt?: st
   const [form, setForm] = useState<Form | null>(null);
   const [got, take] = useRated();
   const [building, setBuilding] = useState(false);
-  const seq = useRef(0), now = useRef({ data, query, blockId });
-  now.current = { data, query, blockId };
+  const seq = useRef(0), now = useRef({ data, query });
+  now.current = { data, query };
 
   const loadForm = useCallback(() => { api<Form>('/puzzles/session-stats').then(setForm).catch(() => {  }); }, []);
   useEffect(loadForm, [loadForm]);
@@ -45,7 +42,7 @@ export default function Puzzles({ fixed, prompt }: { fixed?: string; prompt?: st
     const d = now.current.data;
     outbox.send('/model/attempt', {
       track: 'standard', puzzleId: task.puzzleId, success: a.ok, moves: a.moves, timeMs: a.timeMs, ts: Date.now(),
-      probe: d?.probe, set: now.current.query, blockId: now.current.blockId,
+      probe: d?.probe, set: now.current.query,
     }, {
       ok: (r) => { take(task.key)(r); loadForm(); },
     });

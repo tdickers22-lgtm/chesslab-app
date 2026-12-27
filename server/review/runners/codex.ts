@@ -217,8 +217,6 @@ export interface CodexOptions {
 
 let running: ChildProcess | null = null;
 
-export function codexBusy(): boolean { return running !== null; }
-
 function signalGroup(child: ChildProcess, sig: NodeJS.Signals): void {
   if (!child.pid) return;
   try { process.kill(-child.pid, sig); } catch {

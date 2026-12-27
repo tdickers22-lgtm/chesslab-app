@@ -89,7 +89,7 @@ export function bookMove(userColor: Color, fen: string, plyCount: number): strin
 
 export const SPAR_META_KEY = 'nemesis_spar_opening';
 
-interface ForcedBook { coachColor: Color; system: string; moves: Map<string, string> }
+interface ForcedBook { coachColor: Color; system: string; moves: Map<string, string>; lines: string[][] }
 let forcedBook: ForcedBook | null = null;
 
 export function setForcedOpening(coachColor: Color, sanLines: string[][], system = 'custom'): void {
@@ -108,10 +108,12 @@ export function setForcedOpening(coachColor: Color, sanLines: string[][], system
       }
     }
   }
-  forcedBook = { coachColor, system, moves };
+  forcedBook = { coachColor, system, moves, lines: sanLines };
 }
 
 export function clearForcedOpening(): void { forcedBook = null; }
+
+export const forcedLines = (): string[][] => forcedBook?.lines ?? [];
 
 export function forcedBookMove(userColor: Color, fen: string): string | null {
   if (!forcedBook || forcedBook.coachColor === userColor) return null;

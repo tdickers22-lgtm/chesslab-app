@@ -8,11 +8,15 @@ import { registerTruthFns } from '../db/sqlfns';
 import { addCard } from '../model/index';
 import { getEvidence } from './evidence';
 import { renderEvidence } from '../../shared/text/evtokens';
-import { studyPath, pathV3Active, pathNextByLesson, type PathV3, type StudyBookmark } from '../model/studypath';
+import { currentLesson, studyPath, pathV3Active, pathNextByLesson, type PathV3, type StudyBookmark } from '../model/studypath';
 import { withOpeningTitles, type OpeningTitlePlan } from '../model/courseTitles';
 import { withTrueReviews } from '../model/courseReviews';
+import { LAST_GAMES, myGamesOn, myPlans, myStructures } from '../model/structures';
+import { lessonsOfGame, lessonsOfLine } from '../model/pawnLessons';
+import { SKELETONS, type StructureId } from '../../shared/structures';
+import { firstSans, gamesCount } from '../repertoire/games';
 import { judge } from '../judge';
-import { currentRapidRating } from '../model/session/context';
+import { currentRapidRating } from '../model/points';
 import { offsetForTarget } from '../model/themefit';
 import { endgameTheme } from '../analysis/phase';
 import type { Course, CourseLesson, CourseExercise } from '../../shared/types';
@@ -59,6 +63,9 @@ export function loadCourses(): Course[] {
 function liveExercise(r:any):CourseExercise|null {try{const c=new Chess(r.fen);const u=r.best_move;c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});return{fen:r.fen,solution:[u],accept:[[u]],prompt:`From your game against ${r.opp_name??'your opponent'}, ${new Date(r.end_time*1000).toLocaleDateString('en-CA', { timeZone: STUDY_TZ })}, move ${Math.ceil(r.ply/2)}. Find a strong move.`,fromGame:r.game_id,source:'mistake',sourceRef:`${r.game_id}:${r.ply}`,themes:JSON.parse(r.motifs||'[]').map((t:string)=>t.replace(/^allowed:/,'')),verification:{method:'recorded-game-analysis',ts:'search-date-not-recorded'},explanationKind:'mechanical',goal:{kind:'bestMove'}}}catch{return null}}
 function findExercise(course:Course,fen:string):CourseExercise|undefined {const compiled=course.lessons.flatMap(l=>l.exercises??[]).find(e=>e.fen===fen);if(compiled)return compiled;const row=db.prepare('SELECT m.*,g.opp_name,g.end_time FROM mistakes m JOIN games g ON g.id=m.game_id WHERE m.fen=? ORDER BY g.end_time DESC LIMIT 1').get(fen) as any;return row?liveExercise(row)??undefined:undefined}
 
+export function studyLog(): Array<{ c: string; l: string; ts: number }> {
+  try { const v = JSON.parse(getMeta('course_study_log') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
 function progress(): Record<string, string[]> {
   const raw=JSON.parse(getMeta('course_progress')??'{}') as Record<string,string[]>;
   try{const map=JSON.parse(readFileSync(path.join(DATA_DIR,'course_sources/course_map.json'),'utf8'));for(const [key,dest] of Object.entries(map.lessons??{}) as [string,{courseId:string;lessonId:string}][]){const sep=key.indexOf(':');const oldCourse=key.slice(0,sep),oldLesson=key.slice(sep+1);if(raw[oldCourse]?.includes(oldLesson)){raw[dest.courseId]=[...new Set([...(raw[dest.courseId]??[]),dest.lessonId])]}}}catch{}
@@ -260,10 +267,12 @@ router.get('/plan', async (_req, res) => {
     const open = course && lesson && !(completed[course.id] ?? []).includes(lesson.id)
       ? { courseId: course.id, courseTitle: course.title, lessonId: lesson.id, title: lesson.title, step: bookmark!.step ?? null, updatedAt: bookmark!.updatedAt } : null;
 
-    const resume = open && bookmark?.opened ? open : null;
+    const at = currentLesson(courses, completed, bookmark, p3, studyLog());
+    const resume = open && bookmark?.opened && at?.courseId === open.courseId && at.lessonId === open.lessonId ? open : null;
     const carried = open && !bookmark?.opened ? open : null;
+    const next = path.find(c => c.nextLesson && (resume || c.id === at?.courseId));
     const earlier = earlierVersion(courses);
-    res.json({ path, resume, library: courses.filter(c => c.library).map(c => ({id:c.id,title:c.title,lessons:c.lessons.length})), next:path.find(c => c.nextLesson), asOf:report.asOf,
+    res.json({ path, resume, library: courses.filter(c => c.library).map(c => ({id:c.id,title:c.title,lessons:c.lessons.length})), next, asOf:report.asOf,
       studyPath: v3 ? 'v3' : 'courses', ...(earlier.lessons ? { earlier } : {}), ...(carried ? { carried } : {}) });
   } catch(e) { res.status(500).json({error:String(e)}); }
 });
@@ -319,6 +328,36 @@ router.post('/:id/answer',async(req,res)=>{
   if(mated||same.every(accepts)){res.json({equivalent:true});return}
   if(same.some(e=>e.drill==='line')){res.json({equivalent:false});return}
   try{const v=await judge({fen:at,uci:move,rating:currentRapidRating()});if(v.unavailable)throw new Error('no engine');res.json(v)}catch{res.status(503).json({error:'The move could not be checked. Try again.'})}
+});
+
+router.get('/of-game/:gameId', (req, res) => {
+  const g = db.prepare('SELECT color, pgn FROM games WHERE id = ? -- one game, any kind').get(req.params.gameId) as { color: 'white' | 'black'; pgn: string | null } | undefined;
+  if (!g) { res.status(404).json({ error: 'no such game' }); return; }
+  res.json({ lessons: lessonsOfGame(loadCourses(), firstSans(g.pgn ?? '', 400), g.color) });
+});
+router.get('/of-line', (req, res) => {
+  const { m, color } = req.query;
+  if (typeof m !== 'string' || (color !== 'white' && color !== 'black')) { res.status(400).json({ error: 'need m and color' }); return; }
+  res.json({ lessons: lessonsOfLine(loadCourses(), m.split(',').filter(Boolean).slice(0, 80), color) });
+});
+
+router.get('/:id/mine', async (req, res) => {
+  const id = req.query.structure;
+  if (id !== undefined && !(typeof id === 'string' && id in SKELETONS)) { res.status(400).json({ error: 'no such structure' }); return; }
+  const mine = await myStructures(), of = [...mine.values()][0]?.of ?? Math.min(LAST_GAMES, gamesCount());
+  if (id === undefined) {
+
+    const lessons = Object.fromEntries((loadCourses().find((c) => c.id === req.params.id)?.lessons ?? []).flatMap((l) => {
+      const m = l.shape?.structure ? mine.get(l.shape.structure) : undefined;
+      return m ? [[l.id, (l.shape!.side === l.shape!.plans.holder ? m.own : m.other)?.n ?? 0]] : [];
+    }));
+    res.json({ of, lessons }); return;
+  }
+  const his = mine.get(id as StructureId), about = loadCourses().find((c) => c.id === req.params.id)?.lessons.filter((l) => l.shape?.structure === id) ?? [];
+  const shape = (about.find((l) => l.id === req.query.lesson) ?? about[0])?.shape;
+
+  const games = shape && about.length > 1 ? await myGamesOn(id as StructureId, shape.side === shape.plans.holder) : null;
+  res.json(his ? { ...his, ...games, ...(shape && { plans: await myPlans(shape) }) } : { id, n: 0, of });
 });
 
 router.get('/:id', async (req, res) => {
@@ -377,8 +416,7 @@ router.post('/:id/progress', (req, res) => {
   setMeta('course_progress', JSON.stringify(prog));
 
   if (done && !wasDone) {
-    let logRows: Array<{ c: string; l: string; ts: number }> = [];
-    try { logRows = JSON.parse(getMeta('course_study_log') ?? '[]'); } catch { logRows = []; }
+    const logRows = studyLog();
     logRows.push({ c: course.id, l: lessonId, ts: Date.now() });
     setMeta('course_study_log', JSON.stringify(logRows.slice(-600)));
   }

@@ -87,20 +87,6 @@ router.get('/describe', (req, res) => {
   res.json(describePosition(chess));
 });
 
-router.post('/speak-move', (req, res) => {
-  const { fen, uci } = req.body ?? {};
-  if (typeof fen !== 'string' || typeof uci !== 'string') {
-    res.status(400).json({ error: 'need { fen, uci }' });
-    return;
-  }
-  try {
-    const game = new Chess(fen);
-    res.json(spokenMove(game, uci));
-  } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
-  }
-});
-
 router.post('/say', (req, res) => {
   const { fen, moves } = req.body ?? {};
   if (typeof fen !== 'string' || !Array.isArray(moves) || moves.length > 40) { res.status(400).json({ error: 'need { fen, moves }' }); return; }

@@ -110,8 +110,11 @@ function menu() {
   ]));
 }
 
+let later = null, checking = false;
 async function checkUpdates(asked) {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || checking) return;
+  checking = true;
+  let wanted = asked;
   const { autoUpdater } = require('electron-updater');
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -120,8 +123,11 @@ async function checkUpdates(asked) {
     const r = await autoUpdater.checkForUpdates();
     const next = r?.updateInfo?.version;
     if (!next || !r.isUpdateAvailable) { if (asked) void dialog.showMessageBox({ message: 'This is the newest ChessLab.', detail: `Version ${app.getVersion()}` }); return; }
+    if (!asked && next === later) return;
     const a = await dialog.showMessageBox({ message: `ChessLab ${next} is out.`, detail: `You have ${app.getVersion()}. Your games, ratings and progress stay.`, buttons: ['Update', 'Later'], defaultId: 0, cancelId: 1 });
-    if (a.response !== 0) return;
+    if (a.response !== 0) { later = next; return; }
+    wanted = true;
+    autoUpdater.removeAllListeners('download-progress');
     autoUpdater.on('download-progress', (p) => win?.setProgressBar(p.percent / 100));
     await autoUpdater.downloadUpdate();
     win?.setProgressBar(-1);
@@ -129,8 +135,10 @@ async function checkUpdates(asked) {
     autoUpdater.quitAndInstall(false, true);
   } catch (e) {
     win?.setProgressBar(-1);
-    if (asked) void dialog.showMessageBox({ type: 'warning', message: 'The update did not work.', detail: 'Check the internet connection and try again.' });
+    if (wanted) void dialog.showMessageBox({ type: 'warning', message: 'The update did not work.', detail: 'Check the internet connection and try again.' });
     fs.appendFileSync(LOG, `[update] ${e?.message ?? e}\n`);
+  } finally {
+    checking = false;
   }
 }
 
@@ -166,5 +174,6 @@ else {
     if (!(await serverUp())) { failed('The server did not answer.'); return; }
     if (win) await win.loadURL(`http://127.0.0.1:${port}/`);
     setTimeout(() => checkUpdates(false), 20_000);
+    setInterval(() => checkUpdates(false), 6 * 3600_000);
   });
 }

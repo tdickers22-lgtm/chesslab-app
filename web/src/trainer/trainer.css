@@ -11,3 +11,5 @@
 
 .tr-keep { display: contents; }
 .tr-keep[hidden] { display: none; }
+
+.tr-head[hidden] { display: none; }

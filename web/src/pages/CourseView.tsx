@@ -1,6 +1,7 @@
-import { viewSide } from '../lib/settings';
+import { moveName, viewSide } from '../lib/settings';
 import { courseModules, lessonUrl } from '../../../shared/courseModules';
 import LessonStepper from './courses/LessonStepper';
+import PawnPicture from './courses/PawnPicture';
 import { uciApply, type ExerciseOutcome } from './courses/LessonBoards';
 import { firstUnfinished } from '../lib/courseResume';
 import { useCallback, useEffect, useState } from 'react';
@@ -231,7 +232,8 @@ export default function CourseView() {
     setSaving(true); setSaveError('');
     try {
       const result = await api<{ done: string[] }>(`/courses/${course.id}/progress`, { json: { lessonId: lesson.id, done: isDone } });
-      setCourse({ ...course, doneLessons: result.done });
+
+      setCourse((c) => (c?.id === course.id ? { ...c, doneLessons: result.done } : c));
     } catch { setSaveError('That was not saved. Try again.'); }
     finally { setSaving(false); }
   };
@@ -270,6 +272,7 @@ export default function CourseView() {
       initialStep={initialStep}
       done={done.has(lesson.id)}
       allDone={allDone}
+      exam={!!examMeta}
       saving={saving}
       saveError={saveError}
       bookmarkError={bookmarkError}
@@ -289,8 +292,16 @@ function Outline({ course, modules, done, nextLesson, openModule, examMeta, allD
   examMeta?: ExamMeta; allDone: boolean; retiredFrom: boolean; resuming: boolean; onExam: () => void;
 }) {
   usePageBar(course.title);
+
+  const pictures = course.lessons.length > 0 && course.lessons.every((l) => l.shape), [mine, setMine] = useState<{ of: number; lessons: Record<string, number> } | null>(null);
+  useEffect(() => {
+    if (!pictures) return;
+    let on = true;
+    api<{ of: number; lessons: Record<string, number> }>(`/courses/${course.id}/mine`).then((m) => { if (on) setMine(m); }).catch(() => {  });
+    return () => { on = false; };
+  }, [course.id, pictures]);
   return (
-    <Page className="course-outline">
+    <Page className={`course-outline${pictures ? ' with-pictures' : ''}`}>
       <div className="page-start">
         <p>{done.size} of {course.lessons.length} lessons done</p>
         <progress aria-label="Lessons done" value={done.size} max={course.lessons.length || 1} />
@@ -304,7 +315,8 @@ function Outline({ course, modules, done, nextLesson, openModule, examMeta, allD
         {examMeta && <p className="tl-foot">The exam has {examMeta.count} positions. You need {Math.round(examMeta.passRate * 100)} in 100 to pass. It counts apart from the lessons.</p>}
       </div>
       {modules.map((module, i) => (
-        <details key={module.id} id={`module-${module.id}`} open={module.id === openModule} className="outline-module">
+
+        <details key={module.id} id={`module-${module.id}`} open={pictures || module.id === openModule} className="outline-module">
           <summary>
             <strong>{i + 1}. {module.title}</strong>
             <span className="outline-module-count">{module.done} of {module.lessons.length}</span>
@@ -314,7 +326,9 @@ function Outline({ course, modules, done, nextLesson, openModule, examMeta, allD
               <li key={l.id}>
                 <Link to={lessonUrl(course.id, l.id)} className={l.id === nextLesson?.id ? 'is-next' : undefined}>
                   <span className={`outline-check${done.has(l.id) ? ' checked' : ''}`}>{done.has(l.id) ? 'Done' : course.lessons.indexOf(l) + 1}</span>
-                  <span className="outline-lesson-title">{l.title}</span>
+                  {pictures && l.shape && <PawnPicture fen={l.shape.picture.fen} side={l.shape.side} />}
+                  <span className="outline-lesson-title">{l.title}{l.shape && <small>{moveName(l.shape.about)}</small>}
+                    {!!mine?.lessons[l.id] && <small className="outline-mine">In {mine.lessons[l.id]} of your last {mine.of.toLocaleString('en-GB')} games</small>}</span>
                   <span className="outline-lesson-meta">{l.id === nextLesson?.id ? 'Next' : `${l.exercises.length} positions`}</span>
                 </Link>
               </li>

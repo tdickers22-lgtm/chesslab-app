@@ -163,7 +163,7 @@ export default function TimeSection() {
 
       <div className="pg-block">
         <h3 className="pg-block-title">Your costliest snap blunders</h3>
-        <div className="pg-hint">Played in under {data.snapMaxS} s with at least {data.galleryMinClockS} s on your clock, outside time trouble, ranked by the win chance the move gave away. Red is what you played, green what was there.</div>
+        <div className="pg-hint">Played in under {data.snapMaxS} s with at least {data.galleryMinClockS} s on your clock, outside time trouble, ranked by the expected score the move gave away. Red is what you played, green what was there.</div>
         {data.snapBlunders.length === 0 ? (
           <div className="pg-empty">No snap blunders with {data.galleryMinClockS} s or more on your clock in your analysed games.</div>
         ) : (
@@ -177,7 +177,7 @@ export default function TimeSection() {
                   <div className="pg-snap-head">
                     <span className="pg-hint">Move {s.moveNo}</span>
                     <span className="pg-snap-think">{s.think.toFixed(1)} s think</span>
-                    <span className="tag bad">{s.mate === 'allowed' ? 'allowed mate' : s.mate === 'missed' ? 'missed mate' : `win chance ${s.winBefore}% to ${s.winAfter}%`}</span>
+                    <span className="tag bad">{s.mate === 'allowed' ? 'allowed mate' : s.mate === 'missed' ? 'missed mate' : `${s.winBefore}% to ${s.winAfter}%`}</span>
                   </div>
                   <div className="pg-snap-moves mono">
                     <span className="pg-text-danger">{s.moveSan ?? s.movePlayed}</span>

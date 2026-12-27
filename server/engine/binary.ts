@@ -22,7 +22,3 @@ let memo: string | null = null;
 
 export function engineBinary(): string { return (memo ??= chooseEngine(process.env)); }
 
-export function engineBinaryPath(): string {
-  const bin = engineBinary();
-  return path.isAbsolute(bin) || bin.includes('/') ? path.resolve(bin) : spawnSync('which', [bin], { encoding: 'utf8' }).stdout.trim();
-}

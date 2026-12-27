@@ -7,7 +7,7 @@ import { ownRef } from '../endgames/own';
 import { BadQuestion, play, replay, type Settings } from '../endgames/rule';
 import { convertItem, type Named } from '../model/itemEstimates';
 import { movedOf, rateItem, seenItem } from '../model/ratings';
-import { convertTargets } from '../model/session/context';
+import { convertTargets } from '../model/points';
 import { readPrefs } from '../prefs';
 import { localStatus, warmLocal } from '../tablebase/local';
 import { endgamePage, familySection, type EndgameGoal, type EndgameState } from '../../shared/endgames';

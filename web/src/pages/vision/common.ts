@@ -1,7 +1,7 @@
 import { voices } from '../puzzles/speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import type { Move, Square } from 'chess.js';
+import type { Move } from 'chess.js';
 import { api } from '../../lib/api';
 import { forVoice } from '../../../../shared/speech';
 import type { Moved } from '../../../../shared/ratings';

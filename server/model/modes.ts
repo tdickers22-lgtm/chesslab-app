@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import type Database from 'better-sqlite3';
 import { db } from '../db/index';
 import { masters } from '../masters/index';
-import { NO_SET, parseSet, setName, setQuery, type PuzzleSet } from '../../shared/puzzleSet';
+import { parseSet, setName, setQuery, type PuzzleSet } from '../../shared/puzzleSet';
 import type { BlindOwn, DefendOwn, GuessGame, Guessed, ModeNumbers, RepeatItem, RepeatStage, RepeatView, TacticItem, TwoQuestion } from '../../shared/modes';
 import { bank, bankItem, goodMoves, type QuietItem, type TwoItem } from './positionBank';
 import { lookAfter } from './positionBankBuild';

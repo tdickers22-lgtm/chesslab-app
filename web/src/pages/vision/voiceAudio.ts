@@ -1,4 +1,7 @@
 import { api } from '../../lib/api';
+import { pref } from '../../lib/settings';
+import { forVoice } from '../../../../shared/speech';
+import { voices, voiceName } from '../puzzles/speech';
 
 export function canUseVoiceAudio() {
   return !!navigator.mediaDevices?.getUserMedia && typeof AudioContext !== 'undefined' &&
@@ -89,11 +92,39 @@ export class VoiceAudio {
   }
 }
 
+function byBrowser(text: string, signal: AbortSignal, onPlaying: () => void): Promise<void> {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+  if (!synth) return Promise.reject(new Error('There is no voice here'));
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const u = new SpeechSynthesisUtterance(forVoice(text)), all = voices(), v = all.find((x) => x.name === voiceName()) ?? all[0];
+    if (v) u.voice = v;
+    u.rate = Number(pref('spar.speechRate'));
+    let done = false;
+    const finish = (error?: unknown) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      if (error) reject(error); else resolve();
+    };
+    const cancel = () => { synth.cancel(); finish(signal.reason); };
+    const timer = setTimeout(() => { synth.cancel(); finish(new Error('The voice did not start')); }, 20_000);
+    signal.addEventListener('abort', cancel, { once: true });
+    u.onstart = () => onPlaying();
+    u.onend = () => finish();
+    u.onerror = () => finish(new Error('The browser could not speak'));
+    try { synth.speak(u); } catch (e) { finish(e); }
+  });
+}
+
 export class VoicePlayback {
   private readonly element = new Audio();
   private unlocking?: Promise<void>;
   private unlocked = false;
   private lastClip?: { text: string; bytes: Blob };
+
+  private browser = false;
 
   unlock(nextText?: string) {
 
@@ -107,11 +138,13 @@ export class VoicePlayback {
   }
 
   async say(text: string, signal: AbortSignal, onPlaying: () => void) {
+    if (this.browser) return byBrowser(text, signal, onPlaying);
     let bytes = this.lastClip?.text === text ? this.lastClip.bytes : undefined;
     if (!bytes) {
       const response = await fetch('/api/voice-chess/say', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal,
       });
+      if (response.status === 503) { this.browser = true; return byBrowser(text, signal, onPlaying); }
       if (!response.ok) throw new Error('Local voice unavailable');
       bytes = await response.blob();
       this.lastClip = { text, bytes };
@@ -144,6 +177,7 @@ export class VoicePlayback {
       player.onended = () => finish();
       player.onerror = () => finish(new Error('Audio could not be decoded'));
       player.src = src;
+      player.defaultPlaybackRate = player.playbackRate = Number(pref('spar.speechRate'));
       player.play().catch(error => {
         if (!done) this.unlocked = false;
         finish(error);

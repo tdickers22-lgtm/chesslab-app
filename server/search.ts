@@ -22,7 +22,9 @@ export async function repertoireNames(): Promise<SearchEntry[]> {
 export function courseEntries(): SearchEntry[] {
   return loadCourses().filter((c) => !c.library).flatMap((c) => [
     { kind: 'course' as const, label: c.title, hint: c.summary ?? '', to: `/courses/${c.id}` },
-    ...c.lessons.map((l) => ({ kind: 'lesson' as const, label: l.title, hint: c.title, to: lessonUrl(c.id, l.id) })),
+
+    ...c.lessons.map((l) => ({ kind: 'lesson' as const, label: l.title, hint: c.title, to: lessonUrl(c.id, l.id),
+      ...(l.words && { words: [l.words, ...(l.games ?? []).flatMap((g) => [g.white, g.black].map((n) => n.split(',')[0]))].join(' ') }) })),
   ]);
 }
 

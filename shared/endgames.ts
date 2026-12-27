@@ -127,7 +127,6 @@ export const FAMILIES: readonly EndgameFamily[] = [
 const BY_ID = new Map(FAMILIES.map((x) => [x.id, x]));
 export const familyById = (id: string | null | undefined): EndgameFamily | undefined => (id ? BY_ID.get(id) : undefined);
 export const familiesOf = (group: EndgameGroup): EndgameFamily[] => FAMILIES.filter((x) => x.group === group);
-export const isGroup = (id: string): id is EndgameGroup => ENDGAME_GROUPS.some((g) => g.id === id);
 
 export const PAIRS: ReadonlyArray<{ id: 'lucena' | 'philidor'; label: string; hint: string; words: string; of: readonly string[] }> = [
   { id: 'lucena', label: 'Lucena', hint: 'Get there and win it, from near and far', words: 'rook endgame bridge win', of: ['lucena-reach', 'lucena-win'] },
@@ -147,7 +146,6 @@ export const DECKS: ReadonlyArray<{ id: DeckId; label: string; hint: string; wor
   { id: 'convert', label: 'Convert an advantage', hint: 'You were winning. Win it against Stockfish', words: 'winning conversion advantage technique' },
   { id: 'master', label: 'Master endings', hint: 'A player over 2400 gave the result away. Do better', words: 'grandmaster endgame' },
 ];
-export const isDeck = (id: string): id is DeckId => DECKS.some((d) => d.id === id);
 
 export const familySection = (id: string): string => `endgame.${id.replace(/^(lucena|philidor)-/, '$1.')}`;
 

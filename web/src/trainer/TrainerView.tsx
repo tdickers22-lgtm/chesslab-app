@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import Board from '../components/Board';
+import Board, { type OverlayShapeLike } from '../components/Board';
 import CoachChat from '../components/CoachChat';
 import Analysis from '../pages/Analysis';
 import EngineLines from '../components/EngineLines';
@@ -37,7 +37,7 @@ export interface TrainerViewProps {
 
   head?: ReactNode;
 
-  outcome?: ReactNode;
+  outcome?: ReactNode | ((play: (from: string, uci: readonly string[]) => void) => ReactNode);
 
   source?: ReactNode;
   foot?: ReactNode;
@@ -61,14 +61,18 @@ export interface TrainerViewProps {
 
   verb?: string | null;
 
+  lesson?: boolean;
+
   ask?: string;
 
   arrows?: ReadonlyArray<{ orig: string; dest?: string; brush: string }>;
 
+  marks?: ReadonlyArray<{ fen: string; shapes: OverlayShapeLike[] }>;
+
   veil?: { fen: string | null; last?: [string, string]; lift?: boolean };
 }
 
-export default function TrainerView({ t, s, loading, prompt, about, head, outcome, source, foot, onNext, nextLabel = 'Next', autoNext = 0, more, children, answers, noHint, arrows, veil, skip = true, early, noun = 'puzzle', verb = 'Solved', ask = 'Why does this work?' }: TrainerViewProps) {
+export default function TrainerView({ t, s, loading, prompt, about, head, outcome, source, foot, onNext, nextLabel = 'Next', autoNext = 0, more, children, answers, noHint, arrows, marks, veil, skip = true, early, noun = 'puzzle', verb = 'Solved', lesson, ask = 'Why does this work?' }: TrainerViewProps) {
   const his = usePrefs(), phone = usePhone(), unsent = useUnsent();
   const [flip, setFlip] = useState(false);
   const [lines, setLines] = useState(false);
@@ -171,8 +175,10 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
     return { target: { mode: 'position' as const, fen: base, line }, chip: { positionFen: base } };
   }, [base, s.task, s.task?.play ? s.frames : null]);
 
-  const title = !done || !verb ? s.said?.title : s.again ? (s.retry ? `${verb} this time` : `${verb} with a hint`) : s.result === 'solved' && !s.retry ? verb : s.said?.title;
-  const body = done ? [title !== s.said?.title && s.said ? `${s.said.title}.` : '', s.said?.body].filter(Boolean).join(' ') : s.said?.body;
+  const title = done && lesson ? s.said?.title.replace(/^(.+) is right$/, 'Yes, $1') : !done || !verb ? s.said?.title
+    : s.again ? (s.retry ? `${verb === 'Solved' ? 'Got it' : verb} this time` : `${verb} with a hint`) : s.result === 'solved' && !s.retry ? verb : s.said?.title;
+
+  const body = done && !lesson ? [title !== s.said?.title && s.said ? `${s.said.title}.` : '', s.said?.body].filter(Boolean).join(' ') : s.said?.body;
   const tone = done ? ((s.result === 'solved' && !s.retry) || s.again ? 'right' : s.said?.tone) : s.said?.tone;
   const off = !!s.side && done;
 
@@ -181,14 +187,14 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
     {over && <Analysis over={{ ...over, onBack: close, onNext: () => { close(); onNext(); }, nextLabel: s.result === null || s.phase === 'solving' ? 'Skip' : nextLabel, backLabel: `Back to the ${noun}` }} />}
     <div className="tr-keep" hidden={!!over}>
     <TrainerLayout
-      flatEval={phone}
-      evalBar={<EvalBar reading={liveBarReading(live.snap)} source="Live engine" orientation={side} horizontal={phone} hidden={done ? null : 'The eval bar comes when you are done'} />}
+      flatEval={phone && !lesson}
+      evalBar={!(phone && lesson) && <EvalBar reading={liveBarReading(live.snap)} source="Live engine" orientation={side} horizontal={phone} hidden={done ? null : 'The eval bar comes when you are done'} />}
       board={(
         <>
           {veiled && veil?.fen && <div className="tr-diagram"><Board key={`${key}.d`} fen={veil.fen} lastMove={veil.last} orientation={side} /></div>}
           <div className={veiled && veil?.fen ? 'tr-over' : undefined}>
             <Board key={key} fen={fen} orientation={side} lastMove={veiled ? undefined : at?.last} movableColor={loading ? 'none' : t.movable()} blindfold={veiled} onNoMove={(a, b) => setNo(`${a} to ${b}`)}
-              onMove={(a, b, p) => { setPlaying(null); t.move(a, b, p); }} shapes={shapes} badge={veiled ? null : badge} overlays={preview ? lineArrows(preview) : undefined} />
+              onMove={(a, b, p) => { setPlaying(null); t.move(a, b, p); }} shapes={shapes} badge={veiled ? null : badge} overlays={preview ? lineArrows(preview) : marks?.find((m) => m.fen.split(' ')[0] === fen.split(' ')[0])?.shapes} />
           </div>
         </>
       )}
@@ -220,8 +226,8 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
         </>
       )}
     >
-      {children}
-      <div className="ui-row tr-head" ref={top}>
+      {!(lesson && judged) && children}
+      <div className="ui-row tr-head" ref={top} hidden={lesson && judged}>
         {loading ? <Spinner label={loading} /> : <ToMove side={s.color} />}
         {his['puzzles.clock'] && !loading && !decided && s.since !== null && <Clock since={s.since - s.thought} />}
         {!loading && head}
@@ -231,7 +237,7 @@ export default function TrainerView({ t, s, loading, prompt, about, head, outcom
       {about && !judged && <p className="ui-muted">{about}</p>}
       {veiled && !loading && <MoveEntry key={`${key}.${s.frames.length}`} fen={fen} on={solving} onMove={(a, b, p) => t.move(a, b, p)} no={no} setNo={setNo} />}
       {!loading && title && <Verdict tone={tone} title={moveName(title)}>{body && <p>{moveName(body)}</p>}</Verdict>}
-      {!loading && decided && outcome}
+      {!loading && decided && (typeof outcome === 'function' ? outcome(play) : outcome)}
       {done && (
         <div className="ui-row">
           {!why && <Button variant="plain" onClick={() => setWhy({ nonce: Date.now() })}>{ask}</Button>}

@@ -24,6 +24,3 @@ export function registerTruthFns<T extends Database.Database>(db: T): T {
   return db;
 }
 
-export function hasTruthFns(db: Database.Database): boolean {
-  return registered.has(db);
-}

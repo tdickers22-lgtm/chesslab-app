@@ -5,6 +5,7 @@ import { moveName } from '../../lib/settings';
 import { Button, ButtonLink } from '../../ui/Button';
 import { CLASS_META, CLASS_ORDER } from './classMeta';
 import { MoveMark } from '../../ui/MoveMark';
+import PawnLessons from '../courses/PawnLessons';
 import './review.css';
 
 const PHASE_LABEL = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' } as const;
@@ -16,7 +17,7 @@ function Grade({ cls }: { cls: MoveClass | null }) {
   return <span className={`rp-cls mc-${cls}`}><MoveMark name={cls} />{CLASS_META[cls].label}</span>;
 }
 
-export default function Summary({ report, moves, activePly, onJump, analyzed, analysing, provisional = false, oppName, reviewed, onMarkReviewed, gameUrl, boardUrl }: {
+export default function Summary({ report, moves, activePly, onJump, analyzed, analysing, provisional = false, oppName, reviewed, onMarkReviewed, gameUrl, boardUrl, gameId }: {
   report: GameReport | null | undefined;
   moves: Labelled[];
   activePly: number | null;
@@ -31,6 +32,7 @@ export default function Summary({ report, moves, activePly, onJump, analyzed, an
   gameUrl: string | null;
 
   boardUrl: string;
+  gameId: string;
 }) {
 
   const asked = useRef<number | null>(null);
@@ -99,11 +101,12 @@ export default function Summary({ report, moves, activePly, onJump, analyzed, an
           ))}
         </div>
       )}
+      <PawnLessons url={`/courses/of-game/${encodeURIComponent(gameId)}`} title="The pawns of this game" back={{ to: `/games/${encodeURIComponent(gameId)}${activePly ? `?ply=${activePly}` : ''}`, label: 'Back to your game' }} />
       <div className="rp-notes">
         {rank && <p>Your accuracy is better than in {rank.percentile}% of your {rank.games.toLocaleString('en-US')} other {rank.timeClass} games.</p>}
         {chesscom.length > 0 && <p>Accuracy on chess.com: {chesscom.join(', ')}.</p>}
         {provisional ? <p>Ratings of this game come when the analysis is done.</p>
-          : rated ? <p>The rating is an estimate of the game rating chess.com would show. Your account rating stays the same.{basis(you) && ` ${basis(you)}`}</p>
+          : rated ? <p>"Played like" is an estimate of the game rating chess.com would show. Your account rating stays the same.{basis(you) && ` ${basis(you)}`}</p>
             : <p>{basis(you) || 'No rating for this game.'}</p>}
         {!provisional && rated && basis(opp) && basis(opp) !== basis(you) && <p>{oppName}: {basis(opp)}</p>}
       </div>

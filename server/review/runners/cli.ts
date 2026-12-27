@@ -191,8 +191,6 @@ export function readStreamLine(line: string, s: StreamSummary, onTool?: (name: s
 
 let running: ChildProcess | null = null;
 
-export function cliBusy(): boolean { return running !== null; }
-
 export function createCliRunner(opts: CliOptions): Runner {
   const bin = opts.bin ?? CLAUDE_BIN;
   const timeoutMs = opts.timeoutMs ?? CLI_TIMEOUT_MS;

@@ -3,6 +3,9 @@ import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'http';
 import { db } from '../db/index';
 import { nextSpar } from '../repertoire/problems';
+import { openSpar } from '../coach/open';
+import { linesView } from '../repertoire/view';
+import { COLORS, enough } from '../repertoire/store';
 import { CoachSession, currentCoachElo, coachRecord, coachElos, TIME_CONTROLS, DEFAULT_TC } from '../coach/coach';
 
 const router = Router();
@@ -25,7 +28,16 @@ router.get('/summary', (_req, res) => {
       analyzed: r.analyzed,
     }));
   const timeControls = Object.entries(TIME_CONTROLS).map(([id, t]) => ({ id, label: t.label, base: t.base, inc: t.inc }));
-  res.json({ elo: Math.round(currentCoachElo()), elos: coachElos(), defaultTc: DEFAULT_TC, timeControls, record, recent, opening: nextSpar() });
+  res.json({ elo: Math.round(currentCoachElo()), elos: coachElos(), defaultTc: DEFAULT_TC, timeControls, record, recent, opening: nextSpar(), open: openSpar() });
+});
+
+router.get('/openings', async (_req, res) => {
+  try {
+    if (!enough()) return res.json({ openings: [] });
+    const out: Array<{ id: string; color: string; name: string; path: string[]; n: number }> = [];
+    for (const color of COLORS) for (const o of (await linesView(color)).openings.filter((x) => x.path.length > 0).slice(0, 10)) out.push({ id: `${color}|${o.id}`, color, name: o.name, path: o.path, n: o.n });
+    res.json({ openings: out });
+  } catch (e) { res.status(500).json({ error: (e as Error).message }); }
 });
 
 export function coachWsHandler(ws: WebSocket, _req: IncomingMessage) {
@@ -40,7 +52,13 @@ export function coachWsHandler(ws: WebSocket, _req: IncomingMessage) {
           if (session && !session.finished) return ws.send(JSON.stringify({ type: 'error', message: 'a game is already in progress' }));
           session?.destroy();
           session = new CoachSession(ws);
-          await session.start(typeof msg.tc === 'string' ? msg.tc : undefined);
+          await session.start(msg);
+          break;
+        case 'resume':
+          if (session && !session.finished) return;
+          session?.destroy();
+          session = new CoachSession(ws);
+          if (!await session.resume()) session = null;
           break;
         case 'move':
           if (!session) return ws.send(JSON.stringify({ type: 'error', message: 'no game, send start first' }));

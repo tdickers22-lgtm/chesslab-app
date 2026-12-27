@@ -144,13 +144,6 @@ export function scheduleBackups(): void {
   console.log(`[backup] scheduled every ${Math.round(INTERVAL_MS / 3.6e6 * 10) / 10}h, keeping ${KEEP}`);
 }
 
-export function stopBackups(): void {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-}
-
 export interface RestoreStageResult {
   staged: true;
   file: string;

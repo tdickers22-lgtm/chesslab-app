@@ -1,26 +1,27 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, db, getMeta } from '../db/index';
-import { addDays, localDate } from '../model/plandebt';
-import { loadCourses } from '../model/session/context';
-import { continueLesson, type PathV3, type StudyBookmark } from '../model/studypath';
-import type { Course } from '../../shared/types';
+import { DATA_DIR, db, getMeta, setMeta } from '../db/index';
+import { activeDays, activeInLast, addDays, localDate } from '../model/days';
+import { currentLesson, type PathV3, type StudyBookmark } from '../model/studypath';
+import { loadCourses, studyLog } from './courses';
 import { doseStatus } from '../model/srs';
 import { studySummary } from '../model/study';
+import { gameRatings } from '../model/gameRatings';
 import { keyMoments } from '../review/context';
 import '../review/prewarm';
 import { analysisQueue, maybeRefresh, status as lightStatus } from '../sync/light';
-import { activeDays, activeInLast } from './plan';
+import { countOpeningsDue } from '../repertoire/deck';
+import { lessonTurn, makePlan, parsePlan, planView, PLAN_MINUTES, type DayPlan, type DidToday, type Done, type PlanMinutes, type PlanView } from '../model/plan';
 import {
   composeToday, REVIEW_WINDOW_MS,
-  type LessonState, type LossState, type MomentLite,
+  type GameState, type LessonState, type MomentLite,
   type SyncState, type TodayPayload, type TodayState, type WeekState,
 } from '../model/today';
 
 const router = Router();
 
-const MAX_MOMENT_LOSSES = 12;
+const MAX_MOMENT_GAMES = 12;
 
 function fenced<T>(label: string, fn: () => T, fallback: T): T {
   try {
@@ -43,7 +44,7 @@ function drilledIds(ids: string[]): Set<string> {
   const rows = db.prepare(`
     SELECT DISTINCT m.game_id id FROM counted_mistakes m
       JOIN srs_cards s ON s.kind = 'mistake' AND s.ref = m.game_id || ':' || m.ply
-     WHERE s.last_review IS NOT NULL AND m.game_id IN (SELECT value FROM json_each(?)) -- all kinds: ids of his losses
+     WHERE s.last_review IS NOT NULL AND m.game_id IN (SELECT value FROM json_each(?)) -- all kinds: ids of his rated games
   `).all(JSON.stringify(ids)) as Array<{ id: string }>;
   return new Set(rows.map((r) => r.id));
 }
@@ -58,19 +59,18 @@ function momentsOf(gameId: string): { moments: MomentLite[]; verified: boolean }
   };
 }
 
-export function loadLosses(now: number): LossState[] {
+export function loadGames(now: number): GameState[] {
   const since = Math.floor((now - REVIEW_WINDOW_MS) / 1000);
   const rows = db.prepare(`
-    SELECT id, opp_name, time_class, end_time, analyzed FROM rated_games
-     WHERE result = 'loss' AND time_class IN ('rapid', 'blitz')
-       AND end_time >= ?
-     ORDER BY end_time DESC LIMIT 60
-  `).all(since) as Array<{ id: string; opp_name: string | null; time_class: string; end_time: number; analyzed: number }>;
+    SELECT id, opp_name, time_class, end_time, analyzed, result FROM rated_games
+     WHERE time_class IN ('rapid', 'blitz') AND end_time >= ?
+     ORDER BY CASE result WHEN 'loss' THEN 0 WHEN 'draw' THEN 1 ELSE 2 END, end_time DESC LIMIT 120
+  `).all(since) as Array<{ id: string; opp_name: string | null; time_class: string; end_time: number; analyzed: number; result: string }>;
   if (!rows.length) return [];
   const reviewed = reviewedIds();
   const drilled = fenced('drilled cards', () => drilledIds(rows.map((r) => r.id)), new Set<string>());
   const queued = new Set(fenced('analysis queue', () => analysisQueue(now, 200), []).filter((g) => g.tier === 1).map((g) => g.id));
-  let budget = MAX_MOMENT_LOSSES;
+  let budget = MAX_MOMENT_GAMES;
   return rows.map((r) => {
     const isReviewed = reviewed.has(r.id) || drilled.has(r.id);
     const analysed = !!r.analyzed;
@@ -80,7 +80,8 @@ export function loadLosses(now: number): LossState[] {
       km = fenced(`key moments ${r.id}`, () => momentsOf(r.id), km);
     }
     return {
-      gameId: r.id, opponent: r.opp_name, timeClass: r.time_class, endTime: r.end_time,
+      gameId: r.id, result: r.result === 'loss' || r.result === 'win' ? r.result : 'draw',
+      opponent: r.opp_name, timeClass: r.time_class, endTime: r.end_time,
       analysed, reviewed: isReviewed, queued: !analysed && queued.has(r.id), ...km,
     };
   });
@@ -99,39 +100,21 @@ function readPathV3(): PathV3 | null {
   try { return JSON.parse(readFileSync(path.join(DATA_DIR, 'course_sources', 'path-v3.json'), 'utf8')) as PathV3; } catch { return null; }
 }
 
+function readBookmark(): StudyBookmark | null {
+  try { return JSON.parse(getMeta('course_bookmark') ?? 'null'); } catch { return null; }
+}
+function readProgress(): Record<string, string[]> {
+  try { return JSON.parse(getMeta('course_progress') ?? '{}') ?? {}; } catch { return {}; }
+}
+
 export function loadLesson(): { lesson: LessonState | null; hasCourses: boolean } {
   const courses = loadCourses();
-  if (!courses.length) return { lesson: null, hasCourses: false };
-  let progress: Record<string, string[]> = {};
-  try { progress = JSON.parse(getMeta('course_progress') ?? '{}'); } catch { progress = {}; }
-  let bookmark: StudyBookmark | null = null;
-  try { bookmark = JSON.parse(getMeta('course_bookmark') ?? 'null'); } catch { bookmark = null; }
-  const state = (courseId: string, lessonId: string): LessonState | null => {
-    const course = courses.find((c) => c.id === courseId);
-    const i = course?.lessons.findIndex((l) => l.id === lessonId) ?? -1;
-    if (!course || i < 0) return null;
-    const lesson = course.lessons[i] as { id: string; title?: string };
-    return {
-      courseId: course.id, courseTitle: (course as { title?: string }).title ?? course.id,
-      lessonId: lesson.id, lessonTitle: lesson.title ?? lesson.id, index: i + 1, total: course.lessons.length,
-    };
+  const at = currentLesson(courses, readProgress(), readBookmark(), readPathV3(), studyLog());
+  const course = courses.find((c) => c.id === at?.courseId), i = course?.lessons.findIndex((l) => l.id === at!.lessonId) ?? -1;
+  return {
+    lesson: course && i >= 0 ? { courseId: course.id, courseTitle: course.title ?? course.id, lessonId: course.lessons[i].id, lessonTitle: course.lessons[i].title ?? course.lessons[i].id, index: i + 1, total: course.lessons.length } : null,
+    hasCourses: courses.length > 0,
   };
-  const next = continueLesson(courses as unknown as Course[], progress, bookmark, readPathV3());
-  if (next) return { lesson: state(next.courseId, next.lessonId), hasCourses: true };
-  let log: Array<{ c: string; ts: number }> = [];
-  try { log = JSON.parse(getMeta('course_study_log') ?? '[]'); } catch { log = []; }
-  const order: string[] = [];
-  for (const row of [...log].reverse()) if (row && typeof row.c === 'string' && !order.includes(row.c)) order.push(row.c);
-  for (const id of Object.keys(progress)) if (!order.includes(id)) order.push(id);
-  for (const id of order) {
-    const course = courses.find((c) => c.id === id);
-    if (!course || course.library || !course.lessons.length) continue;
-    const done = new Set(progress[id] ?? []);
-    const i = course.lessons.findIndex((l) => !done.has(l.id));
-    if (i < 0) continue;
-    return { lesson: state(course.id, course.lessons[i].id), hasCourses: true };
-  }
-  return { lesson: null, hasCourses: true };
 }
 
 const count = (sql: string, ...args: unknown[]): number =>
@@ -160,13 +143,16 @@ export function loadWeek(now: number): WeekState {
   };
 }
 
-function loadPuzzlesToday(now: number): { tried: number; solved: number } {
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
-  const row = db.prepare(`SELECT COUNT(*) tried, COALESCE(SUM(success), 0) solved FROM attempts WHERE track = 'standard' AND ts >= ?`)
-    .get(midnight.getTime()) as { tried: number; solved: number };
-  return { tried: Number(row.tried), solved: Number(row.solved) };
-}
+const midnight = (now: number): number => new Date(now).setHours(0, 0, 0, 0);
+const tried = (d: Done): { tried: number; solved: number } => ({ tried: d.n, solved: d.right ?? 0 });
+
+const since = {
+  row: (sql: string, ...args: unknown[]): Done => { const r = db.prepare(sql).get(...(args as never[])) as { n: number; ok: number | null }; return { n: Number(r.n), right: Number(r.ok ?? 0) }; },
+  puzzles: (ts: number): Done => since.row(`SELECT COUNT(*) n, SUM(success) ok FROM attempts WHERE track = 'standard' AND ts >= ?`, ts),
+  endgames: (ts: number): Done => since.row('SELECT COUNT(*) n, SUM(ok) ok FROM endgame_attempts WHERE first = 1 AND ts >= ?', ts),
+  cards: (ts: number, kind: string): Done => since.row('SELECT COUNT(*) n, SUM(pass) ok FROM card_reviews WHERE first = 1 AND kind = ? AND ts >= ?', kind, ts),
+};
+const NONE: Done = { n: 0, right: 0 };
 
 const NO_SYNC: SyncState = { active: false, mode: 'off', forcedOff: false, fetching: false, lastFetchTs: null, queuedAnalysis: 0, pausedReason: null };
 const NO_WEEK: WeekState = { games: 0, wins: 0, reviewed: 0, puzzles: 0, studyMs: 0, todayStudyMs: 0 };
@@ -177,29 +163,79 @@ export function loadTodayState(now = Date.now()): TodayState {
   return {
     now,
     date: localDate(new Date(now)),
-    losses: fenced('losses', () => loadLosses(now), []),
+    games: fenced('games', () => loadGames(now), []),
     sync: fenced('sync', loadSync, NO_SYNC),
     lesson: lessonInfo.lesson,
     hasCourses: lessonInfo.hasCourses,
     drillDue: fenced('drill dose', () => doseStatus().remainingToday, null),
-    puzzlesToday: fenced('puzzles today', () => loadPuzzlesToday(now), { tried: 0, solved: 0 }),
+    endgames: {
+      due: fenced('endings due', () => count('SELECT COUNT(*) c FROM endgame_items WHERE due IS NOT NULL AND due <= ?', now), 0),
+      ...tried(fenced('endings today', () => since.endgames(midnight(now)), NONE)),
+    },
+    openingsDue: fenced('openings due', () => countOpeningsDue(now), 0),
+    puzzlesToday: tried(fenced('puzzles today', () => since.puzzles(midnight(now)), NONE)),
+    ratings: fenced('ratings', () => gameRatings(now), []),
     week: fenced('week', () => loadWeek(now), NO_WEEK),
     attendance: { active30: activeInLast(active, 30), active7: activeInLast(active, 7) },
   };
 }
 
-export function todayPayload(now = Date.now()): TodayPayload {
-  return composeToday(loadTodayState(now));
+const readPlan = (): DayPlan | null => parsePlan(getMeta('day_plan') ?? null);
+
+function stepIn(l: { courseId: string; lessonId: string } | null | undefined): number {
+  const b = readBookmark();
+  return l && b && b.courseId === l.courseId && b.lessonId === l.lessonId && typeof b.step === 'number' ? b.step : 0;
 }
+
+function didSince(plan: DayPlan): DidToday {
+  const ids = plan.blocks.flatMap((b) => b.games?.map((g) => g.id) ?? []), lesson = plan.blocks.find((b) => b.lesson)?.lesson, all = reviewedIds();
+  const drilled = fenced('drilled cards', () => drilledIds(ids), new Set<string>());
+  return {
+    reviewed: new Set(ids.filter((id) => all.has(id) || drilled.has(id))),
+    mistakes: fenced('mistakes since', () => since.cards(plan.ts, 'mistake'), NONE),
+    openings: fenced('openings since', () => since.cards(plan.ts, 'opening'), NONE),
+    endgames: fenced('endings since', () => since.endgames(plan.ts), NONE),
+    puzzles: fenced('puzzles since', () => since.puzzles(plan.ts), NONE),
+    lesson: { steps: Math.max(0, stepIn(lesson) - (lesson?.step ?? 0)), finished: !!lesson && !!readProgress()[lesson.courseId]?.includes(lesson.lessonId) },
+  };
+}
+
+export function loadPlan(date: string): PlanView | null {
+  const plan = readPlan();
+  return plan && plan.date === date && plan.blocks.length ? planView(plan, didSince(plan), date) : null;
+}
+
+export function startPlan(minutes: PlanMinutes, now = Date.now()): void {
+  const state = loadTodayState(now);
+  setMeta('day_plan', JSON.stringify(makePlan({ ...state, step: stepIn(state.lesson) }, minutes, lessonTurn(readPlan(), state.date))));
+}
+
+export function stopPlan(): void {
+  const plan = readPlan();
+  if (plan) setMeta('day_plan', JSON.stringify({ ...plan, blocks: [] }));
+}
+
+export function todayPayload(now = Date.now()): TodayPayload {
+  const state = loadTodayState(now);
+  return composeToday(state, fenced('plan', () => loadPlan(state.date), null));
+}
+
+const answer = (res: Response): void => {
+  try { res.json(todayPayload()); } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+};
 
 router.get('/', (_req, res) => {
 
   fenced('maybeRefresh', () => maybeRefresh(), false);
-  try {
-    res.json(todayPayload());
-  } catch (err) {
-    res.status(500).json({ error: (err as Error).message });
-  }
+  answer(res);
 });
+
+router.post('/plan', (req, res) => {
+  const minutes = PLAN_MINUTES.find((m) => m === req.body?.minutes);
+  if (!minutes) { res.status(400).json({ error: 'A plan is 15, 30 or 60 minutes.' }); return; }
+  startPlan(minutes);
+  answer(res);
+});
+router.delete('/plan', (_req, res) => { stopPlan(); answer(res); });
 
 export default router;

@@ -52,9 +52,3 @@ export function judgeEval(band: EvalBand, side: 'w' | 'b' | null, ev: EvalEviden
   return { verdict: 'unknown', reason: `${tag}, expected score ${e.toFixed(2)} is in the gray zone for "${band}"` };
 }
 
-export const EVAL_WORDS: Array<[RegExp, EvalBand]> = [
-  [/^(?:completely |totally |simply |clearly |now |objectively |already )?(?:winning|won|decisive(?:ly better)?)$/i, 'winning'],
-  [/^(?:clearly|much|significantly|far|considerably) better$/i, 'clearlyBetter'],
-  [/^(?:slightly |a bit |a little |somewhat |now |objectively )?better$/i, 'better'],
-  [/^(?:completely |totally |simply |clearly |now |objectively |already )?(?:lost|losing)$/i, 'losing'],
-];

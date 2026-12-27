@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Feature } from './loader';
 import { ANSWER_MODES, answer, defencesLeft, dropRepeat, makeRepeat, modeNumbers, nextBlindOwn, nextDefence, nextGuess, nextTactic, nextTwo, REPEAT_SIZES, repeatAnswer, repeatItems, repeatSets, repeatView, type AnswerMode } from '../model/modes';
 import { judgeReply } from '../judge';
-import { currentRapidRating } from '../model/session/context';
+import { currentRapidRating } from '../model/points';
 import { clampMs } from '../model/index';
 import { NoPuzzle } from '../model/selection';
 import { masters } from '../masters/index';

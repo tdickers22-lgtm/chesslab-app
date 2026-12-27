@@ -150,12 +150,6 @@ export function replay(sanText: string | string[]): ReplayedGame {
   return { san: clean, fens, legal: true };
 }
 
-export function fenAtPly(game: MasterGame, ply: number): string | null {
-  const r = replay(game.san);
-  if (!r.legal || ply < 1 || ply > r.fens.length) return null;
-  return r.fens[ply - 1];
-}
-
 export function describe(g: MasterGame): string {
   const who = `${g.white}, ${g.black}`;
   const where = [g.event, g.site].filter(Boolean).join(', ');

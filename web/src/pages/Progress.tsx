@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PROGRESS_OLD, PROGRESS_SECTIONS } from '../../../shared/routes';
 import RatingSection from './progress/RatingSection';
-import LeaksSection from './progress/LeaksSection';
+import PointsSection from './progress/PointsSection';
 import TimeSection from './progress/TimeSection';
 import StudySection from './progress/StudySection';
 import AskSection from './progress/AskSection';
-import ModelSection from './progress/ModelSection';
+import ActivityCalendar from './progress/ActivityCalendar';
 import RatedOnlyNote from '../components/RatedOnlyNote';
 import { RATINGS_PATH } from '../ratings/SectionRating';
 import { ButtonLink } from '../ui/Button';
@@ -16,18 +16,18 @@ import './progress.css';
 type SectionId = 'rating' | 'points' | 'time' | 'study' | 'ask';
 
 const SUBS: Record<SectionId, string> = {
-  rating: 'Your ratings, how well you choose moves, and the days you trained.',
+  rating: 'Rapid and blitz are chess.com\'s own numbers. Puzzles and endgames are rated here.',
   points: 'What costs you points in your rated games, and if it gets better.',
   time: 'How you use the clock in rapid and blitz.',
-  study: 'How long and when you train here.',
+  study: 'How long, when and on which days you train here.',
   ask: 'Questions about your own numbers.',
 };
 
-const BODY: Record<SectionId, (raw: string | null) => ReactNode> = {
+const BODY: Record<SectionId, () => ReactNode> = {
   rating: () => <RatingSection />,
-  points: () => <LeaksSection />,
+  points: () => <PointsSection />,
   time: () => <TimeSection />,
-  study: (raw) => <><StudySection /><ModelSection open={raw === 'model'} /></>,
+  study: () => <><StudySection /><ActivityCalendar /></>,
   ask: () => <AskSection />,
 };
 
@@ -93,7 +93,7 @@ export default function Progress() {
 
   return (
     <Page wide className="progress-page">
-      <BarActions><ButtonLink variant="quiet" size="sm" to={RATINGS_PATH}>Ratings</ButtonLink></BarActions>
+      <BarActions><ButtonLink variant="quiet" size="sm" to={RATINGS_PATH}>All ratings</ButtonLink></BarActions>
       <div ref={pageRef}>
         <nav className="ui-tabs pg-jump" aria-label="On this page">
           {PROGRESS_SECTIONS.map((s) => (
@@ -106,7 +106,7 @@ export default function Progress() {
         <RatedOnlyNote />
         {PROGRESS_SECTIONS.map((s) => {
           const id = s.id as SectionId;
-          return <LazySection key={id} id={id} label={s.label} force={target === id || (id === 'rating' && target === null)}>{BODY[id](raw)}</LazySection>;
+          return <LazySection key={id} id={id} label={s.label} force={target === id || (id === 'rating' && target === null)}>{BODY[id]()}</LazySection>;
         })}
       </div>
     </Page>

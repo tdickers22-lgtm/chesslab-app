@@ -30,8 +30,6 @@ export function codexBinFor(env: NodeJS.ProcessEnv = process.env): string | null
 
 export interface ProbeResult { at: number; authed: boolean; reason: string; ms: number }
 let probe: ProbeResult | null = null;
-export function lastProbe(): ProbeResult | null { return probe; }
-export function setProbe(p: ProbeResult | null): void { probe = p; }
 
 export interface BackendChoice { backend: BackendName; reason: string }
 

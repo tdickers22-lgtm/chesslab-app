@@ -1,10 +1,11 @@
+import { rushTarget } from '../../shared/rush';
 import { db } from '../db/index';
 import type { Glicko, Puzzle } from '../../shared/types';
 import { sampleTargetTheme, themeOffset } from './bayes';
 import { offsetForTarget } from './themefit';
 import { getBlindTax, effectiveRating, blindCaps, PIECE_BASE, DEPTH_BASE } from './blindtax';
 import { getRating } from './ratings';
-import { MIN_PLAYS, NOT_IN_POCKET, NOT_SEEN, puzzleIndex, setWhere } from './puzzleIndex';
+import { NOT_IN_POCKET, NOT_SEEN, puzzleIndex, setWhere } from './puzzleIndex';
 import { isMix, NO_SET, RATING_MAX, RATING_MIN, type PuzzleSet } from '../../shared/puzzleSet';
 import { levelOfSet, SURE_RD } from '../../shared/ratings';
 
@@ -169,13 +170,8 @@ export async function pickStandardBatch(n: number, opts: { excludeIds?: readonly
   return out;
 }
 
-export const RUSH_CLIMB = { near: { from: -250, step: 35 }, easy: { from: -600, step: 40 }, top: 400 } as const;
-
 export const rushLevel = (mode?: string): number => Math.round(Math.max(getRating(mode ? `rush.${mode}` : 'rush').rating, getRating('standard').rating));
-export function rushTarget(solved: number, level: number, start: 'near' | 'easy' = 'near'): number {
-  const { from, step } = RUSH_CLIMB[start];
-  return Math.max(500, Math.round(level + Math.min(RUSH_CLIMB.top, from + step * Math.max(0, solved))));
-}
+export { rushTarget };
 
 export function pickRush(solved: number, n: number, o: { start?: 'near' | 'easy'; not?: readonly string[]; mode?: string } = {}): Array<{ puzzle: Puzzle; targetRating: number }> {
   const level = rushLevel(o.mode), not = [...(o.not ?? [])], out: Array<{ puzzle: Puzzle; targetRating: number }> = [];

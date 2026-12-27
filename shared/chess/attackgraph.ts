@@ -389,6 +389,3 @@ export function build(fen: string): AttackGraph {
   return graph;
 }
 
-export function mateThreats(fen: string, color: Color): string[] | null {
-  return build(fen).mateIn1[color];
-}

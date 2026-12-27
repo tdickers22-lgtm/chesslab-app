@@ -21,6 +21,7 @@ import { CLASS_META } from './review/classMeta';
 import type { MoveClass } from '../lib/reviewApi';
 import { bottomSide, moveName, usePrefs } from '../lib/settings';
 import { Button, ButtonLink } from '../ui/Button';
+import { sparLink } from '../../../shared/spar';
 import { usePageBar } from '../ui/Page';
 import { toast } from '../ui/Toast';
 import { boardKey, keepBoard, readBoard, restoreBoard, saveBoard, visitOf } from '../lib/savedBoard';
@@ -387,6 +388,7 @@ export default function Analysis({ over }: { over?: OverPuzzle } = {}) {
       <div className="fen-current" ref={fenRef}>{currentFen}</div>
       <div className="ui-row">
         <Button variant="plain" size="sm" onClick={copyFen} aria-live="polite">{copied === 'copied' ? 'Copied' : copied === 'selected' ? 'Selected, now copy it' : 'Copy the position'}</Button>
+        {!over && <ButtonLink variant="plain" size="sm" to={sparLink(currentFen, orientation)}>Play it against Stockfish</ButtonLink>}
         {!over && <Button variant="quiet" size="sm" onClick={() => loadFen(START_FEN)}>Start position</Button>}
       </div>
       {over && <div className="tl-foot"><p className="keys">A or Esc back, N next, arrow keys step, F flip</p></div>}

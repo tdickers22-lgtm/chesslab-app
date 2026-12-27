@@ -1,3 +1,4 @@
+import { usePhone } from '../../lib/usePhone';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, errText } from '../../lib/api';
 import { spentTip, splitScale, type SplitRow, type SplitScale } from '../../lib/studyTimeView';
@@ -53,9 +54,9 @@ function busiestWindow(grid: number[][]): string | null {
 function tileValue(tracked: number): string { return tracked >= MIN ? fmtStudyDuration(tracked) : '0 min'; }
 
 function DailyBars({ daily, range }: { daily: StudySummary['daily']; range: StudyRange }) {
-  const n = daily.length;
+  const n = daily.length, phone = usePhone();
   if (n === 0) return <div className="pg-empty">No days in this range.</div>;
-  const W = 640, H = 170, L = 34, R = 8, T = 10, B = 22;
+  const W = phone ? 360 : 640, H = 170, L = 34, R = 8, T = 10, B = 22;
   const max = Math.max(...daily.map((d) => d.trackedMs + d.estimatedMs), 30 * MIN);
   const topMin = Math.ceil(max / MIN);
   const step = topMin <= 60 ? 15 : topMin <= 180 ? 30 : 60;
@@ -64,9 +65,9 @@ function DailyBars({ daily, range }: { daily: StudySummary['daily']; range: Stud
   const bw = Math.max(1.5, Math.min(26, slot * 0.72));
   const x = (i: number) => L + i * slot + (slot - bw) / 2;
   const y = (ms: number) => T + (H - T - B) * (1 - ms / top);
-  const every = n <= 7 ? 1 : n <= 31 ? 5 : n <= 92 ? 14 : 30;
+  const every = n <= 7 ? 1 : (n <= 31 ? 5 : n <= 92 ? 14 : 30) * (phone ? 2 : 1);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="pg-svg pg-days" role="img" aria-label="Study time per day">
+    <svg preserveAspectRatio="xMinYMid meet" viewBox={`0 0 ${W} ${H}`} className="pg-svg pg-days" role="img" aria-label="Study time per day">
       <defs>
         <pattern id="st-stripe" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="6" height="6" className="st-stripe-bg" />
@@ -91,7 +92,7 @@ function DailyBars({ daily, range }: { daily: StudySummary['daily']; range: Stud
             {d.trackedMs > 0 && <rect x={x(i)} y={yt} width={bw} height={Math.max(0, y(0) - yt)} rx={Math.min(2, bw / 3)} className="st-bar" />}
             {d.estimatedMs > 0 && <rect x={x(i)} y={ye} width={bw} height={Math.max(0, yt - ye)} rx={Math.min(2, bw / 3)} fill="url(#st-stripe)" />}
             {(i % every === 0 || i === n - 1) && (n - 1 - i >= every / 2 || i === n - 1) && (
-              <text x={x(i) + bw / 2} y={H - 6} textAnchor="middle" className="pg-axis">
+              <text x={i === n - 1 && n > 7 ? W - R : x(i) + bw / 2} y={H - 6} textAnchor={i === n - 1 && n > 7 ? 'end' : 'middle'} className="pg-axis">
                 {n <= 7 ? DOW[(new Date(`${d.date}T12:00:00Z`).getUTCDay() + 6) % 7] : dayLabel(d.date, false)}
               </text>
             )}
@@ -178,7 +179,7 @@ function SessionRows({ rows }: { rows: StudySessionRow[] }) {
           {rows.map((s) => (
             <tr key={`${s.estimated ? 'e' : 't'}-${s.start}`} className={s.estimated ? 'is-est' : ''}>
               <td>{dayLabel(s.date)}</td>
-              <td className="num">{clock(s.startLocal)} to {clock(s.endLocal)}</td>
+              <td className="num">{clock(s.startLocal)}<span className="st-end"> to {clock(s.endLocal)}</span></td>
               <td className="num">
                 {s.estimated && s.activeMs >= MIN ? `~${fmtStudyDuration(s.activeMs)}` : fmtStudyDuration(s.activeMs)}
                 {s.estimated && <span className="tag st-tag">estimate</span>}
@@ -301,7 +302,7 @@ export default function StudySection() {
             <div className="pg-block-head">
               <div>
                 <h3 className="pg-block-title">When you study</h3>
-                <div className="pg-hint">Your local time (Toronto), {RANGE_TITLE[range].toLowerCase()}.</div>
+                <div className="pg-hint">Your local time, {RANGE_TITLE[range].toLowerCase()}.</div>
               </div>
               {anyEst && (
                 <label className="pg-toggle">

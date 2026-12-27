@@ -1,5 +1,5 @@
 import { db, getMeta, setMeta } from '../db/index';
-import { currentRapidRating } from '../model/session/context';
+import { currentRapidRating } from '../model/points';
 import { addCard } from '../model/srs';
 import { buildLines, MIN_GAMES, type Added, type Line, type MasterReply, type Pick } from './build';
 import { loadScores, LOOKED, verdict, type Scores } from './evals';

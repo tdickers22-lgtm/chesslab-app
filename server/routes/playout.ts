@@ -1,4 +1,3 @@
-import{ENGINE_NAME}from'../../shared/where';
 import{Router}from'express';
 import{Chess}from'chess.js';
 import{probeLocal}from'../tablebase/local';
@@ -10,17 +9,17 @@ const score=(s:string)=>s==='win'?1:s==='loss'?-1:s==='unknown'?null:0;
 
 export const ENGINE_MIN_DEPTH=8,ENGINE_MAX_DEPTH=18;
 export interface EngineStepDeps{evaluate:(fen:string,depth:number)=>Promise<EngineEval|undefined>;probe:(fen:string)=>Promise<TbResult|null>}
-export interface EngineStepResult{status:'continue'|'won'|'failed';fen:string;reply?:string;cp?:number;depth:number;source:'engine'|'tablebase';reason?:string}
+export interface EngineStepResult{status:'continue'|'won'|'failed';fen:string;reply?:string;best?:string;cp?:number;depth:number;source:'engine'|'tablebase';reason?:string}
 const men=(fen:string)=>fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length;
 
 const cpOf=(e:EngineEval)=>e.mate!==null&&e.mate!==undefined?(e.mate>0?100000-Math.abs(e.mate):-100000+Math.abs(e.mate)):(e.cp??0);
 
-export function dropReason(his:number,minCp:number,depth:number):string{
- const who=`${ENGINE_NAME} at depth ${depth}`,need=(minCp/100).toFixed(1),one=(Math.abs(his)/100).toFixed(1);
- if(his<=-90000)return`${who} now sees a forced mate against you.`;
- if(one==='0.0')return`${who} now calls it level, and you need ${need} pawns in your favour.`;
- if(his<0)return`${who} now has you ${one} pawns behind, and you need ${need} in your favour.`;
- return`${who} now gives you ${one===need?(his/100).toFixed(2):one} pawns, below the ${need} in your favour you need.`;
+export function dropReason(his:number,minCp:number):string{
+ const need=(minCp/100).toFixed(1),one=(Math.abs(his)/100).toFixed(1);
+ if(his<=-90000)return'Now there is a forced mate against you.';
+ if(Math.abs(his)<30)return'That gives your advantage away. The position is about level now.';
+ if(his<0)return`That gives your advantage away. Now you are ${one} pawns behind.`;
+ return`That gives too much away. You are ${one===need?(his/100).toFixed(2):one} pawns ahead now, and the goal is ${need}.`;
 }
 export async function engineStep(fen:string,move:string,depth:number,minCp:number,deps:EngineStepDeps):Promise<EngineStepResult>{
  const c=new Chess(fen);if(c.isGameOver())throw new RangeError('This position has ended.');
@@ -30,7 +29,7 @@ export async function engineStep(fen:string,move:string,depth:number,minCp:numbe
  if(men(c.fen())<=5){const tb=await deps.probe(c.fen());const child=tb?score(tb.category):null;if(child!==null)return -child>0?{status:'won',fen:c.fen(),depth,source:'tablebase'}:{status:'failed',fen:c.fen(),depth,source:'tablebase',reason:'The tablebase says this is no longer a win.'}}
  const ev=await deps.evaluate(c.fen(),depth);if(!ev?.bestMove)throw new Error('The engine could not check this move.');
  const his=-cpOf(ev);
- if(his<minCp)return{status:'failed',fen:c.fen(),cp:his,depth,source:'engine',reason:dropReason(his,minCp,depth)};
+ if(his<minCp)return{status:'failed',fen:c.fen(),cp:his,depth,source:'engine',best:ev.bestMove,reason:dropReason(his,minCp)};
  const reply=ev.bestMove;c.move({from:reply.slice(0,2),to:reply.slice(2,4),promotion:reply[4]});
  if(c.isCheckmate())return{status:'failed',fen:c.fen(),reply,cp:his,depth,source:'engine',reason:'You were mated.'};
  if(c.isDraw())return{status:'failed',fen:c.fen(),reply,cp:his,depth,source:'engine',reason:'The game ended in a draw.'};

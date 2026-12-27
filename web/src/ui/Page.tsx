@@ -14,11 +14,14 @@ export const useBar = (): Bar => useSyncExternalStore(subscribe, () => bar, () =
 
 export function setBarSlot(el: HTMLElement | null): void { if (slot !== el) { slot = el; emit(); } }
 
+const names: Bar[] = [];
+
 export function usePageBar(title: string | null | undefined, aside?: string | null): void {
   useLayoutEffect(() => {
     const mine: Bar = { title: title || null, aside: aside || null };
-    bar = mine; emit();
-    return () => { if (bar === mine) { bar = EMPTY; emit(); } };
+
+    names.push(mine); bar = mine; emit();
+    return () => { names.splice(names.indexOf(mine), 1); bar = names[names.length - 1] ?? EMPTY; emit(); };
   }, [title, aside]);
 }
 

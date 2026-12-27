@@ -1,8 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Moved, SectionRating } from '../../../shared/ratings';
+import type { GameRating } from '../../../server/model/gameRatings';
 import { api } from './api';
 
 export type Ratings = ReadonlyMap<string, SectionRating>;
+
+let games: readonly GameRating[] = [];
 let all: Ratings | null = null, at = 0, asking: Promise<void> | null = null, failed = false, tries = 0, again: ReturnType<typeof setTimeout> | null = null;
 
 let early: Moved[] = [];
@@ -30,8 +33,8 @@ export function loadRatings(force = false): Promise<void> {
   if (asking) return asking;
   if (!force && all && Date.now() - at < FRESH_MS) return Promise.resolve();
   if (again) { clearTimeout(again); again = null; }
-  asking = api<{ ratings: SectionRating[] }>('/ratings', { signal: AbortSignal.timeout(15_000) })
-    .then((r) => { all = withMoved(withList(all, r.ratings), early); early = []; at = Date.now(); failed = false; tries = 0; tell(); })
+  asking = api<{ ratings: SectionRating[]; games?: GameRating[] }>('/ratings', { signal: AbortSignal.timeout(15_000) })
+    .then((r) => { all = withMoved(withList(all, r.ratings), early); early = []; games = r.games ?? []; at = Date.now(); failed = false; tries = 0; tell(); })
     .catch(() => {
       failed = true; tell();
 
@@ -55,5 +58,6 @@ export function useRatings(): Ratings | null {
   useEffect(() => { void loadRatings(); }, []);
   return useSyncExternalStore(subscribe, () => all, () => null);
 }
+export const useGameRatings = (): readonly GameRating[] => useSyncExternalStore(subscribe, () => games, () => games);
 
 export const useRatingsFailed = (): boolean => useSyncExternalStore(subscribe, () => failed && !all, () => false);

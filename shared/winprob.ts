@@ -20,4 +20,3 @@ export function severityFromWinDrop(drop: number): 'inaccuracy' | 'mistake' | 'b
   return null;
 }
 
-export const SEVERITY_DROP = { inaccuracy: 5, mistake: 10, blunder: 18 } as const;

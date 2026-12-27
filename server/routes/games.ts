@@ -1,22 +1,20 @@
 import { Router } from 'express';
-import { Chess, type Move } from 'chess.js';
+import { type Move } from 'chess.js';
 import { db, getMeta, setMeta } from '../db/index';
-import { sharedPool, warmAnalysisEngines } from '../engine/pool';
+import { warmAnalysisEngines } from '../engine/pool';
 import { analyzeGame, analysisTotal, MAX_PLIES } from '../analysis/analyzer';
+import { recheckMove } from '../analysis/recheck';
 import { PLAN_ID } from '../analysis/plan';
 import { escalateAnalysis, runAnalysis, watchAnalysis, type AnalysisProgress, type AnalysisStage } from '../analysis/inflight';
 import { openSSE, wantsSSE } from '../net/sse';
 import { gameLabels, labelGame, movesOf, ratingsOf, type EvalRow, type PlyClass } from '../analysis/labels';
-import { ladder, pointsLost } from '../../shared/parity/expected';
-import { MODEL } from '../../shared/parity/model';
 import { buildGameReport } from '../analysis/report';
 import { explainMove, explainId, BackendUnavailableError, type ExplainResult } from '../explain/llm';
 import { loadWalls } from '../review/walls';
 import { absorbNewMistakes } from '../model/index';
 import { drillsKind } from '../model/srs';
 import { buildReviewContext, hisExpected, parseReviewGame } from '../review/context';
-import { loadReviewContext, prewarm } from '../review/prewarm';
-import type { EngineEval } from '../../shared/types';
+import { loadReviewContext, prewarm, verifyKeyMoments } from '../review/prewarm';
 
 const router = Router();
 const PAGE_SIZE = 50;
@@ -274,6 +272,24 @@ router.post('/:id/refine', async (req, res) => {
   }
 });
 
+router.post('/:id/recheck', async (req, res) => {
+  const id = req.params.id, ply = Number(req.body?.ply);
+  const row = gameRow(id);
+  if (!row) { res.status(404).json({ error: 'game not found' }); return; }
+  if (!Number.isInteger(ply) || ply < 1) { res.status(400).json({ error: 'need the ply' }); return; }
+  if (!row.analyzed || row.analyze_plan !== PLAN_ID || inFlight.has(id)) { res.status(409).json({ error: 'the analysis comes first' }); return; }
+  try {
+    if (await recheckMove(id, ply)) {
+      absorbNewMistakes();
+
+      await Promise.race([verifyKeyMoments(id, undefined, { urgent: true }).catch(() => null), new Promise((r) => { setTimeout(r, 4000).unref?.(); })]);
+    }
+    res.json(reviewPayload(id));
+  } catch (err) {
+    res.status(503).json({ error: (err as Error).message });
+  }
+});
+
 interface AnalysisGame { id: string; pgn: string; color: 'white' | 'black'; analyzed: number; analyze_plan: string | null }
 const gameRow = (id: string) => db.prepare('SELECT id, pgn, color, analyzed, analyze_plan FROM games WHERE id = ?').get(id) as AnalysisGame | undefined;
 
@@ -399,54 +415,6 @@ router.post('/:id/explain', async (req, res) => {
       res.status(503).json({ error: 'backend_unavailable', message: err.userMessage });
       return;
     }
-    res.status(500).json({ error: (err as Error).message });
-  }
-});
-
-function stmCp(ev: EngineEval): number {
-  if (ev.mate !== null) return ev.mate > 0 ? 10000 - Math.abs(ev.mate) : -10000 + Math.abs(ev.mate);
-  return ev.cp ?? 0;
-}
-
-function verdictOf(bestCp: number, playedCp: number, rating: number | null): 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder' {
-  const loss = pointsLost(bestCp, playedCp, rating);
-  const l = ladder(loss, loss <= MODEL.lines.same);
-  return l === 'excellent' ? 'good' : l;
-}
-
-router.post('/check-move', async (req, res) => {
-  const { fen, uci, rating } = (req.body ?? {}) as { fen?: string; uci?: string; rating?: number };
-  if (typeof fen !== 'string' || typeof uci !== 'string' || !fen || !uci) {
-    res.status(400).json({ error: 'need { fen, uci }' });
-    return;
-  }
-  let chess: Chess;
-  try { chess = new Chess(fen); } catch { res.status(400).json({ error: 'invalid fen' }); return; }
-  const legal = chess.moves({ verbose: true }).find((m) => m.from + m.to + (m.promotion ?? '') === uci);
-  if (!legal) { res.status(400).json({ error: `illegal move: ${uci}` }); return; }
-
-  try {
-    const out = await sharedPool().with(async (engine) => {
-      const [best] = await engine.evaluate(fen, { depth: 14 });
-      const bestCp = stmCp(best);
-      const bestMove = best.bestMove;
-      let playedCp: number;
-      if (uci === bestMove) {
-        playedCp = bestCp;
-      } else {
-        chess.move({ from: legal.from, to: legal.to, promotion: legal.promotion });
-        if (chess.isCheckmate()) playedCp = 10000;
-        else if (chess.isDraw()) playedCp = 0;
-        else {
-          const [after] = await engine.evaluate(chess.fen(), { depth: 14 });
-          playedCp = -stmCp(after);
-        }
-      }
-      const verdict = uci === bestMove ? 'best' : verdictOf(bestCp, playedCp, typeof rating === 'number' ? rating : null);
-      return { playedCp, bestCp, bestMove, verdict };
-    });
-    res.json(out);
-  } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
 });

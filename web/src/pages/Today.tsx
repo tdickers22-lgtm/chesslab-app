@@ -9,6 +9,7 @@ import { Page, usePageBar } from '../ui/Page';
 import { Row, Rows } from '../ui/Row';
 import Spinner from '../ui/Spinner';
 import NextCard from './today/NextCard';
+import Plan from './today/Plan';
 import Starting, { isStarting } from './today/Starting';
 import { usePlayer } from '../lib/player';
 import './today.css';
@@ -70,11 +71,24 @@ export default function Today() {
     <Page>
       {isStarting(player) && <Starting player={player!} onMore={load} />}
       {!(isStarting(player) && data.next.kind === 'idle') && <NextCard next={data.next} />}
-      <h2>Then</h2>
-      <Rows>
-        {data.secondary.map((s) => <Row key={s.kind} to={s.to} name={s.kind === 'lesson' ? `Go on with ${s.title}` : s.title} note={s.detail} />)}
-      </Rows>
+
+      <div className={`today-cols${data.plan ? ' planned' : ''}`}>
+        <section aria-labelledby="today-then">
+          <h2 id="today-then">Then</h2>
+          <Rows>
+            {data.secondary.map((s) => <Row key={s.kind} to={s.to} name={s.title} note={s.detail} count={s.time} />)}
+          </Rows>
+        </section>
+        <div>
+          <Plan plan={data.plan} onChange={setData} />
+          {data.lesson && <section aria-labelledby="today-continue">
+            <h2 id="today-continue">Continue</h2>
+            <Rows><Row to={data.lesson.to} name={data.lesson.title} note={data.lesson.detail} /></Rows>
+          </section>}
+        </div>
+      </div>
       <h2>Your week</h2>
+      {data.ratings && <p><Link to="/progress">{data.ratings}</Link></p>}
       <p>{data.week.text}</p>
       <RatedOnlyNote />
       {data.syncLine && <p><Link to="/games">{data.syncLine}</Link></p>}

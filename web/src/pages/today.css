@@ -8,7 +8,16 @@
 .tn-copy h2 { overflow-wrap: anywhere; }
 .tn-copy > :last-child { margin-bottom: 0; }
 .tn-copy .ui-row + p { margin-top: var(--sp-3); }
+.today-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.today-cols h2 { margin: 0 0 var(--sp-1); }
+.today-cols section + section { margin-top: var(--sp-5); }
+.today-cols.planned > :last-child { order: -1; }
+
+.tn-done { display: inline-flex; align-items: baseline; gap: var(--sp-1); }
+.tn-done .mm { width: 16px; height: 16px; position: relative; top: 3px; margin-block: -3px; }
+.tn-plan { margin-top: var(--sp-3); }
 @media (max-width: 760px) {
+  .today-cols { grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
   .today-next.with-board { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
   .tn-position { width: 240px; }
 }

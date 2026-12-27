@@ -4,7 +4,7 @@ import { expectedPoints } from '../../shared/parity/expected';
 import type { PlayAnswer } from '../../shared/endgames';
 import { judge } from '../judge';
 import { LIVE } from '../endgames/know';
-import { currentRapidRating } from '../model/session/context';
+import { currentRapidRating } from '../model/points';
 
 export const MOVES = 10;
 const uciMove = (u: string) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });

@@ -1,4 +1,4 @@
-import { bottomSide } from '../../lib/settings';
+import { bottomSide, moveName } from '../../lib/settings';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Chess } from 'chess.js';
 import { exerciseCoachTarget } from '../../lib/lessonCoach';
@@ -11,6 +11,7 @@ import type { CourseExercise, CourseGame } from '../../../../shared/types';
 import Markdown from './Markdown';
 import { Button } from '../../ui/Button';
 import { StepBar } from '../../ui/StepBar';
+import LessonTask from './LessonTask';
 import StepSplit, { LessonCoach } from './StepSplit';
 
 export type { ExerciseOutcome };
@@ -272,6 +273,8 @@ export interface ExerciseProps {
 
   intro?: string | null;
 
+  tried?: boolean;
+
   onOutcome?: (o: ExerciseOutcome) => void;
   children?: ReactNode;
 }
@@ -285,6 +288,10 @@ export function ExercisePlayer(props: ExerciseProps) {
         {props.children}
       </PlayoutBoard>
     );
+  }
+  if (props.ex.drill !== 'line' && props.ex.solution.length < 3) {
+    const { ex, index, of, courseId, lessonId, intro, tried, onOutcome, children } = props;
+    return <LessonTask ex={ex} kicker={`${ex.why ? 'Your turn' : 'Practice'} ${index + 1} of ${of}`} from={{ courseId, lessonId }} intro={intro} tried={!!tried} onOutcome={onOutcome}>{children}</LessonTask>;
   }
   return <MoveExercisePlayer {...props} />;
 }
@@ -383,6 +390,7 @@ function MoveExercisePlayer({ ex, index, of, courseId, lessonId, intro, onOutcom
     setHint(next);
     if (next === 2) outcome.current?.('shown');
   };
+  const want = ex.solution[step] ? uciApply(fen, ex.solution[step])?.san : null;
   const hintShapes = hint === 0 ? undefined
     : hint === 1 ? [{ orig: ex.solution[step]?.slice(0, 2) ?? 'a1', brush: 'blue' }]
     : [{ orig: ex.solution[step]?.slice(0, 2) ?? 'a1', dest: ex.solution[step]?.slice(2, 4), brush: 'green' }];
@@ -396,14 +404,15 @@ function MoveExercisePlayer({ ex, index, of, courseId, lessonId, intro, onOutcom
       {intro && <p className="ls-note">{intro}</p>}
       <div className="ls-feedback" aria-live="polite">
         {state === 'wrong' && <p className="feedback-bad">Not that, try again.</p>}
+        {hint === 2 && state === 'solving' && want && <p>The move of this line is {moveName(want)}. Play it to go on.</p>}
         {also && state !== 'wrong' && <p className="feedback-good">{also}</p>}
         {state === 'done' && <p className="feedback-good">Solved</p>}
       </div>
       {state === 'done' && ex.explanation && <Markdown md={ex.explanation} className="ls-text" />}
       <div className="ls-actions">
         {state !== 'done' && (
-          <Button variant="plain" size="sm" onClick={moreHint} disabled={hint >= 2}>
-            {hint === 0 ? 'Hint' : hint === 1 ? 'Show the move' : 'Move shown'}
+          hint < 2 && <Button variant="plain" size="sm" onClick={moreHint}>
+            {hint === 0 ? 'Hint' : 'Show the move'}
           </Button>
         )}
         <Button variant="plain" size="sm" onClick={() => setAsking(!asking)}>{asking ? 'Close the Coach' : 'Ask about this position'}</Button>

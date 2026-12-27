@@ -835,4 +835,3 @@ export function sideToMove(fen: string): Color {
   return fen.trim().split(/\s+/)[1] === 'b' ? 'b' : 'w';
 }
 
-export function clearDetectorCache(): void { cache.clear(); }

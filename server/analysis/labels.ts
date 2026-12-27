@@ -45,7 +45,7 @@ export function gameLabels(gameId: string, game: GameMoves, ratings: GameRatings
   }
   const by = new Map(kept.map((k) => [k.ply, k]));
   return made.moves.map((m) => {
-    const { reason: _reason, ...rest } = m, k = by.get(m.ply)!;
-    return { ...rest, cls: k.label, ...(k.reason && { reason: k.reason.replace('points of win chance', 'points of expected score') }) };
+    const { reason: now, ...rest } = m, k = by.get(m.ply)!, reason = m.cls === k.label ? now : k.reason;
+    return { ...rest, cls: k.label, ...(reason && { reason }) };
   });
 }

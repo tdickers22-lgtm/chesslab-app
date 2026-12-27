@@ -7,11 +7,15 @@ import { runAnalysis } from '../analysis/inflight';
 import { dueThemes, sampleTargetTheme, absorbNewMistakes, addCard } from '../model/index';
 import { uciToMove } from '../analysis/motifs';
 import { endgameTheme } from '../analysis/phase';
-import { bookMove, consumeSparOpening, forcedBookMove } from './book';
+import { bookMove, clearForcedOpening, consumeSparOpening, forcedBookMove, forcedLines, setForcedOpening } from './book';
+import { BOT, openingOf } from './names';
+import { dropSpar, replay, savedSpar, saveSpar } from './open';
 import { steerCandidates, type Candidate } from './steering';
 import { moveCost, type MoveCost } from '../../shared/score';
 import type { Color, GameResult } from '../../shared/types';
 import { playerName } from '../../shared/identity';
+import type { SparFrom, SparStart } from '../../shared/spar';
+import { sparEnding } from '../endgames/decks';
 
 const ELO_MIN = 800, ELO_MAX = 3000;
 const BOOK_PLIES = 8;
@@ -32,6 +36,8 @@ const STEERABLE = new Set([
 ]);
 
 const clampElo = (x: number) => Math.min(ELO_MAX, Math.max(ELO_MIN, x));
+
+let current: CoachSession | null = null;
 
 const LIVE_SPARS = new Set<CoachSession>();
 
@@ -157,6 +163,12 @@ interface DebriefEntry {
 
 type SideChar = 'w' | 'b';
 
+export function playable(fen: unknown): Chess | null {
+  if (typeof fen !== 'string' || fen.length > 100) return null;
+  try { const c = new Chess(fen.trim()); return c.isGameOver() ? null : c; } catch { return null; }
+}
+const nameText = (x: unknown): string | null => (typeof x === 'string' && x.trim() ? x.trim().replace(/\s+/g, ' ').slice(0, 80) : null);
+
 export class CoachSession {
   private ws: WebSocket;
   private engine: Engine | null = null;
@@ -165,6 +177,12 @@ export class CoachSession {
   userColor: Color = 'white';
   engineElo = 1500;
   private targetThemes: string[] = [];
+
+  private near = true;
+  private from: SparFrom = 'normal';
+  private name: string | null = null;
+  private startFen: string | null = null;
+  private ts = 0;
   gameId = 0;
   private exercised = new Map<string, number>();
   private busy = false;
@@ -258,29 +276,92 @@ export class CoachSession {
     else void this.engineTurn();
   }
 
-  async start(tcId?: string) {
-    this.tcId = tcId && TIME_CONTROLS[tcId] ? tcId : DEFAULT_TC;
+  async start(how: SparStart = {}) {
+    const ending = how.from === 'endgame' ? sparEnding(String(how.family ?? 'mixed')) : null, board = how.from === 'board' ? playable(how.fen) : null;
+    if ((how.from === 'endgame' && !ending) || (how.from === 'board' && !board)) {
+      this.finished = true;
+      return this.sendError(how.from === 'board' ? 'That position cannot be played.' : 'There is no position of that kind here.');
+    }
+    this.takeOver();
+    this.tcId = how.tc && Object.hasOwn(TIME_CONTROLS, how.tc) ? how.tc : DEFAULT_TC;
     this.tc = TIME_CONTROLS[this.tcId];
     this.clock = { w: this.tc.base, b: this.tc.base };
+    const asked = how.color === 'white' || how.color === 'black' ? how.color : null;
+    this.from = 'normal';
+    clearForcedOpening();
 
-    const spar = consumeSparOpening();
-    this.userColor = spar ? spar.userColor : pickUserColor();
-    this.engineElo = currentCoachElo(this.tcId);
-    this.targetThemes = pickTargetThemes();
+    if (ending) {
+      this.from = 'endgame'; this.startFen = ending.fen; this.userColor = ending.side; this.name = ending.label;
+    } else if (board) {
+      this.from = 'board'; this.startFen = board.fen(); this.userColor = asked ?? (board.turn() === 'w' ? 'white' : 'black');
+      this.name = nameText(how.name);
+    } else if (how.from === 'opening' && Array.isArray(how.path) && how.path.length <= 40 && how.path.every((m) => typeof m === 'string' && m.length < 12)) {
+      this.from = 'opening'; this.userColor = asked ?? pickUserColor(); this.name = nameText(how.name);
+      setForcedOpening(this.userColor === 'white' ? 'black' : 'white', [how.path], 'opening');
+    } else {
+      const spar = consumeSparOpening();
+      this.userColor = spar ? spar.userColor : asked ?? pickUserColor();
+    }
+    this.chess = this.startFen ? new Chess(this.startFen) : new Chess();
+
+    this.near = typeof how.level !== 'number' || !Number.isFinite(how.level);
+    this.engineElo = this.near ? currentCoachElo(this.tcId) : clampElo(how.level as number);
+
+    this.targetThemes = this.startFen ? [] : pickTargetThemes();
+    this.ts = Date.now();
     const info = db.prepare(`INSERT INTO coach_games (ts, color, result, pgn, moves, target_themes, engine_elo, analyzed)
       VALUES (?, ?, 'abandoned', '', '', ?, ?, 0)`)
-      .run(Date.now(), this.userColor, JSON.stringify(this.targetThemes), Math.round(this.engineElo));
+      .run(this.ts, this.userColor, JSON.stringify(this.targetThemes), Math.round(this.engineElo));
     this.gameId = Number(info.lastInsertRowid);
+    this.save();
 
     await this.ensureEngine();
     if (this.destroyed) return;
+    this.sendStarted();
+    this.advanceTurn();
+  }
 
+  async resume(): Promise<boolean> {
+    this.takeOver();
+    const s = savedSpar();
+    if (!s) { this.send({ type: 'noGame' }); return false; }
+    try { this.chess = replay(s); } catch { dropSpar(); this.send({ type: 'noGame' }); return false; }
+    this.tcId = Object.hasOwn(TIME_CONTROLS, s.tc) ? s.tc : DEFAULT_TC;
+    this.tc = TIME_CONTROLS[this.tcId];
+
+    this.clock = { w: Math.max(1000, s.clock.w), b: Math.max(1000, s.clock.b) };
+    this.gameId = s.gameId; this.ts = s.ts; this.userColor = s.color; this.engineElo = clampElo(s.engineElo);
+    this.near = s.near; this.from = s.from; this.name = s.name; this.startFen = s.start;
+    this.uciMoves = [...s.moves]; this.targetThemes = s.themes ?? []; this.exercised = new Map(Object.entries(s.exercised ?? {}));
+    clearForcedOpening();
+    if (s.lines?.length) setForcedOpening(this.userColor === 'white' ? 'black' : 'white', s.lines, 'opening');
+    await this.ensureEngine();
+    if (this.destroyed) return true;
+    this.sendStarted();
+    if (!this.checkNaturalEnd()) this.advanceTurn();
+    return true;
+  }
+
+  private takeOver() {
+    if (current && current !== this && !current.finished) { current.send({ type: 'elsewhere' }); current.destroy(); }
+    current = this;
+  }
+
+  private sendStarted() {
     this.send({
       type: 'started', color: this.userColor, engineElo: Math.round(this.engineElo), gameId: this.gameId,
-      tc: this.tcId, timeControl: { base: this.tc.base, inc: this.tc.inc, label: this.tc.label },
+      tc: this.tcId, timeControl: { base: this.tc.base, inc: this.tc.inc, label: this.tc.label }, near: this.near, name: this.name,
+      start: this.startFen, fen: this.chess.fen(), moves: this.chess.history(), last: this.uciMoves.at(-1) ?? null,
       clock: this.clockMsg(),
     });
-    this.advanceTurn();
+  }
+
+  private save() {
+    if (this.finished || !this.gameId) return;
+    saveSpar({
+      gameId: this.gameId, ts: this.ts, tc: this.tcId, color: this.userColor, engineElo: this.engineElo, near: this.near, from: this.from, name: this.name,
+      start: this.startFen, moves: this.uciMoves, clock: { ...this.clock }, themes: this.targetThemes, exercised: Object.fromEntries(this.exercised), lines: forcedLines(),
+    });
   }
 
   async userMove(uci: string) {
@@ -299,6 +380,7 @@ export class CoachSession {
 
     this.send({ type: 'state', fen: this.chess.fen(), moves: this.chess.history(), clock: this.clockMsg() });
     if (this.checkNaturalEnd()) return;
+    this.save();
     this.advanceTurn();
   }
 
@@ -311,8 +393,8 @@ export class CoachSession {
     if (this.finished) return;
     if (this.busy || !this.userTurn) return this.sendError('offer a draw on your turn');
 
-    if (this.uciMoves.length < 20) {
-      return this.send({ type: 'state', fen: this.chess.fen(), moves: this.chess.history(), clock: this.clockMsg(), note: 'Coach declines the draw offer.' });
+    if (!this.startFen && this.uciMoves.length < 20) {
+      return this.send({ type: 'state', fen: this.chess.fen(), moves: this.chess.history(), clock: this.clockMsg(), note: 'Stockfish plays on.' });
     }
     this.busy = true;
     try {
@@ -321,7 +403,7 @@ export class CoachSession {
       if (this.destroyed || this.finished) return;
       const cp = evalToCp(ev);
       if (Math.abs(cp) <= 40) this.finish('draw', 'draw agreed');
-      else this.send({ type: 'state', fen: this.chess.fen(), moves: this.chess.history(), clock: this.clockMsg(), note: 'Coach declines the draw offer.' });
+      else this.send({ type: 'state', fen: this.chess.fen(), moves: this.chess.history(), clock: this.clockMsg(), note: 'Stockfish plays on.' });
     } catch (err) {
 
       if (!this.destroyed && !this.finished) {
@@ -392,6 +474,7 @@ export class CoachSession {
 
       if (flagged) { this.finishOnFlag(this.engineSide(), userHadMaterial); return; }
       if (this.checkNaturalEnd()) return;
+      this.save();
       this.advanceTurn();
     } catch (err) {
       if (!this.destroyed && !this.finished) {
@@ -416,7 +499,7 @@ export class CoachSession {
       } catch {  }
     }
 
-    if (history.length < BOOK_PLIES && Math.random() < 0.7) {
+    if (!this.startFen && history.length < BOOK_PLIES && Math.random() < 0.7) {
       const san = bookMove(this.userColor, fen, history.length);
       if (san) {
         try {
@@ -495,12 +578,14 @@ export class CoachSession {
   private finish(result: GameResult, reason: string, opts: { unrated?: boolean } = {}) {
     if (this.finished) return;
     this.finished = true;
+    if (current === this) current = null;
+    dropSpar();
     this.clearFlag();
     this.runningSide = null;
 
     const eloBefore = this.engineElo;
     const score = result === 'win' ? 1 : result === 'draw' ? 0.5 : 0;
-    const rated = !opts.unrated && this.uciMoves.length >= 4;
+    const rated = this.near && !this.startFen && !opts.unrated && this.uciMoves.length >= 4;
     const step = 48 * Math.min(1, this.uciMoves.length / 30);
     const eloAfter = rated ? clampElo(eloBefore + step * (score - 0.55)) : eloBefore;
     if (rated) setMeta(eloKey(this.tcId), String(Math.round(eloAfter * 10) / 10));
@@ -514,6 +599,7 @@ export class CoachSession {
       type: 'gameOver',
       result, reason,
       targetThemes: this.targetThemes,
+      near: this.near && !this.startFen,
       clock: this.clockMsg(),
       debriefPending,
       summary: {
@@ -544,9 +630,9 @@ export class CoachSession {
       : (result === 'win') === (this.userColor === 'white') ? '1-0' : '0-1';
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
-    const coachName = `Coach (${Math.round(this.engineElo)})`;
-    const c = new Chess();
-    c.setHeader('Event', 'ChessLab Coach Game');
+    const coachName = `${BOT} (${Math.round(this.engineElo)})`;
+    const c = this.startFen ? new Chess(this.startFen) : new Chess();
+    c.setHeader('Event', 'ChessLab Spar');
     c.setHeader('Site', 'ChessLab');
     c.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`);
     c.setHeader('Round', '-');
@@ -563,14 +649,15 @@ export class CoachSession {
     if (this.uciMoves.length < 2) return;
     const gid = `coach-${this.gameId}`;
     const rapid = db.prepare("SELECT user_rating FROM rated_games WHERE time_class='rapid' ORDER BY end_time DESC LIMIT 1").get() as { user_rating: number } | undefined;
+    const opening = this.startFen ? this.name ?? 'From a position' : await openingOf(this.chess.history()).catch(() => null);
 
     db.prepare(`INSERT INTO games
       (id, url, end_time, time_class, time_control, color, result, result_detail, user_rating, opp_rating, opp_name, eco, opening_name, ply_count, pgn, analyzed, rated, kind)
-      VALUES (?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, 'Coach', NULL, NULL, ?, ?, 0, 0, 'bot')
+      VALUES (?, ?, ?, 'coach', ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, 0, 'bot')
       ON CONFLICT(id) DO UPDATE SET end_time=excluded.end_time, result=excluded.result, result_detail=excluded.result_detail,
         opp_rating=excluded.opp_rating, ply_count=excluded.ply_count, pgn=excluded.pgn, analyzed=0`)
       .run(gid, `/games/${gid}`, Math.floor(Date.now() / 1000), `${this.tc.base / 1000}+${this.tc.inc / 1000}`,
-        this.userColor, result, reason, rapid?.user_rating ?? 1500, Math.round(this.engineElo), this.uciMoves.length, pgn);
+        this.userColor, result, reason, rapid?.user_rating ?? 1500, Math.round(this.engineElo), BOT, opening, this.uciMoves.length, pgn);
 
     await runAnalysis(gid, (ctl) => analyzeGame({ id: gid, pgn, color: this.userColor }, { priority: 'interactive', onProgress: ctl.onProgress, onStage: ctl.onStage }), { urgent: true }).job;
     absorbNewMistakes();
@@ -649,7 +736,14 @@ export class CoachSession {
   }
 
   destroy() {
+    if (this.destroyed) return;
+    if (!this.finished && this.gameId) {
+
+      if (this.runningSide) { this.clock[this.runningSide] = Math.max(0, this.clock[this.runningSide] - (Date.now() - this.turnStartedAt)); this.runningSide = null; }
+      if (current === this) try { this.save(); } catch {  }
+    }
     this.destroyed = true;
+    if (current === this) current = null;
     this.clearFlag();
     if (!this.finished && this.gameId) {
       try {

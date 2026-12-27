@@ -83,6 +83,8 @@ export interface HistoryTurn {
 
 export const getReview = (id: string) => api<ReviewPayload>(`/games/${encodeURIComponent(id)}`);
 export const analyzeGame = (id: string) => api<ReviewPayload>(`/games/${encodeURIComponent(id)}/analyze`, { json: {} });
+
+export const recheckMove = (id: string, ply: number) => api<ReviewPayload>(`/games/${encodeURIComponent(id)}/recheck`, { json: { ply } });
 export const markReviewed = (id: string) => api<{ reviewed: boolean }>(`/games/${encodeURIComponent(id)}/reviewed`, { json: {} });
 
 export const getMoments = (id: string) => api<KeyMoments & { waiting?: string | null }>(`/review/${encodeURIComponent(id)}/moments`);

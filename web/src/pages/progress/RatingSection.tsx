@@ -1,56 +1,57 @@
-import { errText } from '../../lib/api';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ratingText } from '../../../../shared/ratings';
-import { useRatings } from '../../lib/ratings';
+import { ratingText, sure as isSure } from '../../../../shared/ratings';
+import { changeIn } from '../../lib/progressApi';
+import { useGameRatings, useRatings, useRatingsFailed } from '../../lib/ratings';
+import RatingChart, { useHistory } from '../../ratings/RatingChart';
 import { RATINGS_PATH } from '../../ratings/SectionRating';
-import { cachedGet, type ModelReport } from '../../lib/progressApi';
-import Stat from '../../ui/Stat';
-import MoveQuality from './MoveQuality';
-import EloTrends from './EloTrends';
-import ActivityCalendar from './ActivityCalendar';
+import { ButtonLink } from '../../ui/Button';
+import Spinner from '../../ui/Spinner';
+import { Segmented } from '../../ui/Tabs';
 
-interface RapidGame { userRating: number; endTime: number }
+type Range = 'month' | 'year' | 'all';
+const DAYS: Record<Range, number | undefined> = { month: 30, year: 365, all: undefined };
+const IN: Record<Range, string> = { month: 'in 30 days', year: 'in a year', all: 'since the first one' };
+const RANGES: ReadonlyArray<{ value: Range; label: string }> = [{ value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }, { value: 'all', label: 'All' }];
 
-const shortDate = (sec: number) => new Date(sec * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const LINES = [
+  { id: 'rapid', label: 'Rapid', to: '/games?timeClass=rapid', none: 'No rated rapid game yet.' },
+  { id: 'blitz', label: 'Blitz', to: '/games?timeClass=blitz', none: 'No rated blitz game yet.' },
+  { id: 'standard', label: 'Puzzles', to: `${RATINGS_PATH}?section=standard`, none: 'Your first puzzle gives it a number.' },
+  { id: 'endgame', label: 'Endgames', to: `${RATINGS_PATH}?section=endgame`, none: 'Your first ending gives it a number.' },
+] as const;
+
+function Line({ line, now, seen, sure, days, when }: { line: (typeof LINES)[number]; now: string; seen: number; sure: boolean; days: number | undefined; when: string }) {
+  const points = useHistory(line.id, seen), change = sure && Array.isArray(points) ? changeIn(points, days) : null;
+  return (
+    <div className="pg-block">
+      <div className="pg-block-head">
+        <h3 className="pg-block-title"><Link to={line.to}>{line.label}</Link></h3>
+        <div className="pg-cur">
+          <span className="pg-cur-v">{now}</span>
+          {!!change && <span className={`pg-delta ${change > 0 ? 'good' : 'bad'}`}>{change > 0 ? `+${change}` : change} {when}</span>}
+        </div>
+      </div>
+      {points ? <RatingChart points={points} label={line.label} days={days} /> : <Spinner />}
+    </div>
+  );
+}
 
 export default function RatingSection() {
-  const [report, setReport] = useState<ModelReport | null>(null);
-  const [rapid, setRapid] = useState<RapidGame | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const all = useRatings();
-
-  useEffect(() => {
-    let dead = false;
-    cachedGet<ModelReport>('/model/report').then((r) => { if (!dead) setReport(r); }).catch((e) => { if (!dead) setErr(errText(e)); });
-    cachedGet<{ games: RapidGame[] }>('/games?timeClass=rapid&kind=rated').then((r) => { if (!dead) setRapid(r.games[0] ?? null); }).catch(() => {});
-    return () => { dead = true; };
-  }, []);
-
+  const [range, setRange] = useState<Range>('month'), own = useRatings(), games = useGameRatings(), failed = useRatingsFailed();
+  if (failed) return <p className="pg-err">Your ratings could not be loaded. They are asked for again by themselves.</p>;
+  if (!own) return <Spinner label="Loading your ratings" />;
   return (
     <>
-      {err && <p className="pg-err">Could not load your ratings: {err}</p>}
-      <div className="pg-stats">
-        <Stat
-          label="Rapid rating"
-          value={rapid ? rapid.userRating : '...'}
-          sub={rapid ? `chess.com, after your game on ${shortDate(rapid.endTime)}` : 'chess.com'}
-        />
-        {(['standard', 'endgame'] as const).map((id) => {
-          const r = all?.get(id);
-          return <Stat key={id} label={<Link to={`${RATINGS_PATH}?section=${id}`}>{id === 'standard' ? 'Puzzle rating' : 'Endgame rating'}</Link>} value={all ? ratingText(r) : '...'} sub={r ? `${r.n.toLocaleString('en-US')} ${r.n === 1 ? 'answer' : 'answers'}` : undefined} />;
-        })}
-        <Stat
-          label="Games analysed"
-          value={report ? <>{report.overall.analyzed.toLocaleString()}<span className="pg-rd"> of {report.overall.games.toLocaleString()}</span></> : '...'}
-          sub="by Stockfish"
-        />
-      </div>
-      <MoveQuality />
+      <Segmented value={range} options={RANGES} onChange={setRange} label="Range" />
       <div className="pg-grid2">
-        <EloTrends />
-        <ActivityCalendar />
+        {LINES.map((l) => {
+          const game = games.find((g) => g.timeClass === l.id), r = own.get(l.id);
+          if (!game && !r) return <div key={l.id} className="pg-block"><h3 className="pg-block-title">{l.label}</h3><p className="ui-muted">{l.none}</p></div>;
+          return <Line key={l.id} line={l} now={game ? String(game.rating) : ratingText(r)} seen={game ? game.games : r!.n} sure={!!game || isSure(r!)} days={DAYS[range]} when={IN[range]} />;
+        })}
       </div>
+      <p><ButtonLink variant="plain" size="sm" to={RATINGS_PATH}>All your ratings</ButtonLink></p>
     </>
   );
 }

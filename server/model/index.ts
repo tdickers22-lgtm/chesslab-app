@@ -7,7 +7,7 @@ import { glickoExpectedScore } from './glicko2';
 import { getRating, movedOf, rateLook } from './ratings';
 import { updateThemesOnAttempt, themeWeaknesses, sampleTargetTheme, baselineRating, invalidateGameEvidence } from './bayes';
 import { diagramRating, getBlindTax, effectiveRating, refitBlindTax, blindCaps } from './blindtax';
-import { wp } from './session/value';
+import { wp } from './points';
 import { refreshDeck } from './deck';
 import { addCard, dueCards, countDue, reviewCard, dueThemes, remainingDose, doseStatus, packCards, REVIEW_DOSE, newPerDay } from './srs';
 
@@ -30,8 +30,8 @@ const puzzleRdStmt = db.prepare('SELECT rd FROM puzzles WHERE id = ?');
 
 let insertAttemptStmtCached: Statement | null = null;
 const insertAttemptStmt = (): Statement => (insertAttemptStmtCached ??= db.prepare(
-  `INSERT INTO attempts (track, puzzle_id, success, time_ms, ts, rating_before, rating_after, puzzle_rating, themes, piece_count, solve_plies, effective_rating, client_id, verified, probe, run_id, block_id, rated_ts, rated, repeat, peek)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`));
+  `INSERT INTO attempts (track, puzzle_id, success, time_ms, ts, rating_before, rating_after, puzzle_rating, themes, piece_count, solve_plies, effective_rating, client_id, verified, probe, run_id, rated_ts, rated, repeat, peek)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`));
 
 export function loadPuzzle(id: unknown): { puzzle: Puzzle; solvePlies?: number } | null {
   if (typeof id !== 'string' || !id) return null;
@@ -157,8 +157,6 @@ export function recordAttempt(opts: {
   peek?: boolean;
   ahead?: number;
 
-  blockId?: string;
-
   ts?: number;
 }): AttemptResult {
   const { track, puzzle } = opts;
@@ -198,7 +196,7 @@ export function recordAttempt(opts: {
       puzzle.themes.join(' '), opts.ahead == null && Number.isFinite(puzzle.pieceCount) ? puzzle.pieceCount : null, solvePlies, effective ?? null,
       clientId, opts.verified == null ? null : (opts.verified ? 1 : 0), opts.probe == null ? null : (opts.probe ? 1 : 0),
       Number.isInteger(opts.runId) ? opts.runId : null,
-      typeof opts.blockId === 'string' && opts.blockId ? opts.blockId.slice(0, 200) : null, rated ? ratedTs : null, rated ? 1 : 0, repeat ? 1 : 0, track === 'blind' ? (peek ? 1 : 0) : null).lastInsertRowid);
+      rated ? ratedTs : null, rated ? 1 : 0, repeat ? 1 : 0, track === 'blind' ? (peek ? 1 : 0) : null).lastInsertRowid);
     if (!repeat) {
       moved = rateLook({
         src: `a:${id}`, ts: playedAt ?? ratedTs, score: success ? (peek ? 0.5 : 1) : 0, page, item: { rating: itemRating, rd: puzzleRd },

@@ -4,7 +4,7 @@ import type { DeckStatus } from '../../../../shared/types';
 import { themeName } from '../../../../shared/puzzleThemes';
 import { api, errText } from '../../lib/api';
 import { usePrefs } from '../../lib/settings';
-import { LEAK_LABEL } from '../session/SessionChooser';
+import { LEAK_LABEL } from '../../../../shared/leaks';
 import { BarRating, RatedLine, useRated } from '../../ratings/SectionRating';
 import { outbox, useTrainer } from '../../trainer/browser';
 import TrainerView from '../../trainer/TrainerView';
@@ -24,7 +24,7 @@ const nr = (n: number) => n.toLocaleString('en-US');
 export default function Mistakes() {
   const [params, setParams] = useSearchParams();
   const theme = params.get('theme') ?? '';
-  const kind = theme ? 'theme' : params.get('pool') === 'filtered' || params.has('block') ? 'filtered' : 'due';
+  const kind = theme ? 'theme' : params.get('pool') === 'filtered' ? 'filtered' : 'due';
   const leak = kind === 'filtered' ? params.get('leak') : null;
   const his = usePrefs();
   const [q, setQ] = useState<Queue | null>(null);

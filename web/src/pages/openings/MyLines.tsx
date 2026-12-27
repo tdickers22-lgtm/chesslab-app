@@ -17,6 +17,7 @@ import Spinner from '../../ui/Spinner';
 import StepBar from '../../ui/StepBar';
 import { TrainerLayout } from '../../ui/TrainerLayout';
 import Analysis from '../Analysis';
+import PawnLessons from '../courses/PawnLessons';
 import { drillHref, framesOf, gamesText, names, pathText, pct, sideName, START_FEN, StatusNote, ucisOf, type Color } from './common';
 
 const day = (ts: number): string => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
@@ -143,6 +144,8 @@ export default function MyLines({ color, tabs, status, again }: { color: Color; 
           )}
           {now && path.length > 0 && !rows.length && <p>None of your games went on from here.</p>}
           {now && !!now.masters?.moves.length && <p className="ui-muted">Master games here: {now.masters.moves.slice(0, 4).map((x) => `${moveName(x.san)} ${pct(x.share)}`).join(', ')}.</p>}
+          {path.length > 1 && <PawnLessons url={`/courses/of-line?color=${color}&m=${encodeURIComponent(path.join(','))}`} title="The pawns of this line"
+            back={{ to: `/openings?s=lines&color=${color}&m=${path.map(encodeURIComponent).join(',')}`, label: 'Back to your line' }} />}
           {path.length === 0 && view && (
             <>
               {view.pick.length > 0 && (

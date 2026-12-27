@@ -88,7 +88,7 @@ export function labelMove(m: LabelMove, gift = 0): LabelledMove {
   if (gap !== null && gap >= MODEL.great.gap && (isBest || loss <= MODEL.great.loss) && !recapture) {
     const all = legal(), mine = all > 1 ? moveOf(m) : null;
     if (mine && greatScore({ before, after, second: second!, gap, gift, legal: all, capture: !!mine.captured, check: /[+#]$/.test(mine.san), rating }) >= MODEL.great.cut) {
-      return as('great', `The next best move would have cost ${pct(gap)} points of expected score.`);
+      return as('great', `Any other move would have lowered the chances by at least ${pct(gap)} points.`);
     }
   }
   if (m.tricky && isTricky(m.tricky, { loss, after, rating })) {
@@ -97,7 +97,7 @@ export function labelMove(m: LabelMove, gift = 0): LabelledMove {
       : `Not the best move, but it threatens ${shown(passFen(m.fen, m.uci), [t.threat!.first], 1).replace(/^\d+\.+/, '')} and few answers hold.`);
   }
   if (severity !== 'inaccuracy' && severity !== null && gift >= MODEL.miss.gift && after >= MODEL.miss.after) {
-    return as('miss', `The move before it had given ${pct(gift)} points of expected score. This one loses ${pct(loss)}.`);
+    return as('miss', `The move before it had raised the chances by ${pct(gift)} points. This one gives up ${pct(loss)}.`);
   }
   return as(ladder(loss, isBest || loss <= MODEL.lines.same));
 }

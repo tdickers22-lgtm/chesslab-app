@@ -26,10 +26,6 @@ function clampInt(v: unknown, lo: number, hi: number, dflt: number): number {
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
 }
 
-function freshDrill(): DrillState {
-  return { level: 1, best: 0, plays: 0, extra: {} };
-}
-
 function loadState(): Record<Drill, DrillState> {
   let saved: Record<string, Partial<DrillState>> = {};
   try { saved = JSON.parse(getMeta(STATE_KEY) || '{}'); } catch { saved = {}; }

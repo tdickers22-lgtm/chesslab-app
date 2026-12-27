@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cachedGet, type DayActivity } from '../../lib/progressApi';
 
 const WEEKS = 26;
@@ -52,6 +52,7 @@ export default function ActivityCalendar() {
     return { columns: cols, todayIso: localISO(today) };
   }, []);
 
+  const atEnd = useCallback((e: HTMLDivElement | null) => { if (e) e.scrollLeft = e.scrollWidth; }, []);
   const totalDays = useMemo(() => Object.values(days ?? {}).reduce((a, d) => a + (d.total > 0 ? 1 : 0), 0), [days]);
   const totalActs = useMemo(() => Object.values(days ?? {}).reduce((a, d) => a + d.total, 0), [days]);
 
@@ -63,14 +64,14 @@ export default function ActivityCalendar() {
         <h3 className="pg-block-title">Training days</h3>
         <span className="pg-hint">{plural(totalActs, 'attempt')} on {plural(totalDays, 'day')}</span>
       </div>
-      <div className="cal-scroll">
+      <div className="cal-scroll" ref={atEnd}>
         <div className="cal-grid">
           {columns.map((col, ci) => {
             const month = col[0].getMonth();
-            const prevMonth = ci > 0 ? columns[ci - 1][0].getMonth() : -1;
+            const prevMonth = ci > 0 ? columns[ci - 1][0].getMonth() : -1, short = ci === 0 && columns[2]?.[0].getMonth() !== month;
             return (
               <div className="cal-col" key={ci}>
-                <div className="cal-month">{month !== prevMonth ? MONTHS[month] : ''}</div>
+                <div className="cal-month">{month !== prevMonth && !short ? MONTHS[month] : ''}</div>
                 {Array.from({ length: 7 }).map((_, dow) => {
                   const d = col[dow];
                   if (!d) return <div className="cal-cell empty" key={dow} />;

@@ -89,12 +89,6 @@ export function warmAnalysisEngines(): void {
   analysisPool().pool('interactive').init(getConfig().engine.burst).catch(() => {  });
 }
 
-export function analysisConcurrency(): number { return ANALYSIS_SIZE; }
-
-export function engineStats(): Record<string, Partial<Record<EnginePriority, PoolStats>>> {
-  return { shared: shared?.stats() ?? {}, analysis: analysis?.stats() ?? {} };
-}
-
 export function shutdownEngines(): void {
   for (const p of [shared, analysis]) { try { p?.quit(); } catch {  } }
   shared = null;

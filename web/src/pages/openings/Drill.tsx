@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { DrillCard, NoDrill, OpeningsStatus } from '../../../../shared/openings';
 import { openingSection } from '../../../../shared/ratings';
 import type { PlayAnswer } from '../../../../shared/endgames';
-import { api, errText } from '../../lib/api';
+import { api } from '../../lib/api';
 import { moveName, usePref } from '../../lib/settings';
 import { BarRating, RatedLine, useRated } from '../../ratings/SectionRating';
 import { outbox, sent, useTrainer } from '../../trainer/browser';

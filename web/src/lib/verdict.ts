@@ -67,6 +67,27 @@ export function liveVerdict(parent: LiveSnapshot | null | undefined, child: Live
   };
 }
 
+export const QUESTION_DEPTH = 18;
+const WEAK = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
+
+export function questions(cls: string, before: LiveSnapshot | null | undefined, after: LiveSnapshot | null | undefined, move: { uci: string; san: string }, rating: Rating, stored: number | null = null): boolean {
+  if (cls === 'book') return false;
+  const weak = WEAK.has(cls);
+  if (!judgeable(before, QUESTION_DEPTH)) {
+    if (stored === null || !judgeable(after, QUESTION_DEPTH) || after.cpWhite === null) return false;
+    const by = sideOf(after.fen) === 'w' ? 'b' : 'w', lost = expectedPoints(stored, rating) - moverWin(after.cpWhite, by, rating) / 100;
+    return weak ? lost < MODEL.lines.inaccuracy : lost >= MODEL.lines.mistake;
+  }
+  if (before.terminal) return false;
+  const mover = sideOf(before.fen);
+
+  const played = before.lines.find((l) => l.pvUci[0] === move.uci), top = before.lines[0];
+  if (weak && played && played.cpWhite !== null && top.cpWhite !== null
+    && moverWin(top.cpWhite, mover, rating) - moverWin(played.cpWhite, mover, rating) < 100 * MODEL.lines.excellent) return true;
+  const v = liveVerdict(before, after, move, rating, QUESTION_DEPTH);
+  return !!v && (weak ? v.cls === 'best' || v.cls === 'excellent' || v.cls === 'good' : v.cls === 'mistake' || v.cls === 'blunder');
+}
+
 const ARTICLE: Record<LadderClass, string> = {
   best: 'the best move', excellent: 'an excellent move', good: 'a good move',
   inaccuracy: 'an inaccuracy', mistake: 'a mistake', blunder: 'a blunder',

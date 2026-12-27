@@ -1,5 +1,5 @@
 import { db } from '../db/index';
-import { DEFAULT_PARAMS, wp } from './session/value';
+import { wp } from './points';
 import { chooseTau, fitThemeOffsets, normalCdf, type ThemeObs } from './themefit';
 
 const TAU_PRIOR = 150;
@@ -46,7 +46,7 @@ function gameCost(): CostTable {
   let total = 0;
   for (const r of rows) {
     const ageDays = r.et ? Math.max(0, (now - r.et * 1000) / 86_400_000) : 0;
-    const drop = Math.max(0, wp(r.eb ?? 0, DEFAULT_PARAMS) - wp(r.ea ?? 0, DEFAULT_PARAMS)) * 2 ** (-ageDays / COST_HALFLIFE_DAYS);
+    const drop = Math.max(0, wp(r.eb ?? 0) - wp(r.ea ?? 0)) * 2 ** (-ageDays / COST_HALFLIFE_DAYS);
     total += drop;
     let tags: string[] = [];
     try { tags = skillTags(JSON.parse(r.motifs || '[]')); } catch { tags = []; }

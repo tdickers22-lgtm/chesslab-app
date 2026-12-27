@@ -1,8 +1,8 @@
 import { db } from '../db/index';
-import { convertTargets, currentRapidRating } from '../model/session/context';
+import { convertTargets, currentRapidRating } from '../model/points';
 import { convertItem, ownPosition, type Named } from '../model/itemEstimates';
 import { getRating, itemRating, nearest, seenItem } from '../model/ratings';
-import { endgamePage, FAMILIES, familySection, type DeckId, type EndgameFamily, type EndgameGoal, type EndgameTask, type FamilyNumbers } from '../../shared/endgames';
+import { endgamePage, FAMILIES, familyById, familySection, type DeckId, type EndgameFamily, type EndgameGoal, type EndgameTask, type FamilyNumbers } from '../../shared/endgames';
 import { bankItem, bankNamed, dealt, familyItems, familyOf, masterItems, parseBankRef, type BankItem } from './bank';
 import { men, type Know } from './know';
 import { ownRef, resolveRef, type ResolvedRef } from './own';
@@ -124,6 +124,14 @@ async function deck(id: DeckId, not: ReadonlySet<string>, know: Know): Promise<E
 
   for (const y of nearest(left.length ? left : all, level, (z) => itemRating(z.what).rating, 12)) { const t = await ownTask(y.x.ref, id, know); if (t) return t; }
   return null;
+}
+
+export function sparEnding(family: string): { fen: string; side: 'white' | 'black'; label: string } | null {
+  const played = (id: string) => familyItems(id).filter((x) => x.goal === 'W' || x.goal === 'H');
+  const one = familyById(family), from = (one ? [one] : FAMILIES).filter((f) => played(f.id).length > 0);
+  if (!from.length) return null;
+  const f = pickOne(from), x = pickOne(nearest(played(f.id), getRating(familySection(f.id)).rating, (y) => y.est, 12)), d = dealt(x, Math.floor(Math.random() * 4));
+  return { fen: d.fen, side: d.side, label: f.label };
 }
 
 export async function nextTask(page: string, o: { ref?: string; not?: readonly string[]; rookShare: number; now?: number }, know: Know): Promise<EndgameTask | null> {

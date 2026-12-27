@@ -1,5 +1,6 @@
 import { SITE } from './where';
 import edition from './edition.json';
+import { SPAR_LEVELS } from './spar';
 
 export type PrefSection =
   | 'board' | 'appearance' | 'puzzles' | 'rush' | 'calc' | 'endgames' | 'openings' | 'review'
@@ -33,9 +34,6 @@ export type PrefDef = SwitchPref | ChoicePref | RangePref;
 const o = <V extends string | number>(...xs: Array<readonly [V, string]>) => xs.map(([value, label]) => ({ value, label }));
 
 export const PIECE_SETS = ['cburnett', 'merida', 'staunty', 'maestro', 'chessnut', 'rhosgfx'] as const;
-export type PieceSet = (typeof PIECE_SETS)[number];
-export const BOARD_THEMES = ['sand', 'slate', 'moss', 'grey', 'contrast'] as const;
-export type BoardTheme = (typeof BOARD_THEMES)[number];
 
 export const PREFS = {
 
@@ -107,14 +105,14 @@ export const PREFS = {
   'review.threats': { section: 'review', kind: 'switch', label: 'Threats', def: false, note: 'Arrows: what the other side would play next, and pins. A ring: a man that can be won.', words: 'arrows overlay attack' },
   'review.checks': { section: 'review', kind: 'switch', label: 'Checks', def: false, note: 'A plus on every square where a check is possible.', words: 'overlay' },
   'review.control': { section: 'review', kind: 'switch', label: 'Square control', def: false, note: 'One tint for squares you attack more often, another for theirs.', words: 'overlay heatmap' },
-  'review.openAt': { section: 'review', kind: 'choice', label: 'Open a game at', def: 'moment', words: 'start position first',
-    options: o(['moment', 'The first key moment'], ['start', 'The start'], ['end', 'The end']) },
-  'review.hideBest': { section: 'review', kind: 'switch', label: 'Hide the best move until I try', def: true, note: 'At a key moment the eval bar and the engine lines wait for your move.', words: 'spoiler find it first' },
+  'review.openAt': { section: 'review', kind: 'choice', label: 'Open a game at', def: 'start', words: 'start position first',
+    options: o(['start', 'The start'], ['end', 'The end'], ['moment', 'Your key moves, to retry']) },
+  'review.hideBest': { section: 'review', kind: 'switch', label: 'Hide the best move until I try', def: false, note: 'While you step through a game, the eval bar and the engine lines stay away at your key moves until you have retried them.', words: 'spoiler find it first' },
 
   'spar.clock': { section: 'spar', kind: 'choice', label: 'Spar: clock', def: '10+0', words: 'time control', options: o(['5+3', '5+3'], ['10+0', '10+0'], ['15+10', '15+10']) },
-  'spar.level': { section: 'spar', kind: 'choice', label: 'Spar: level', def: 'near', soon: 'L10a', options: o(['near', 'Near me']) },
-  'spar.askResign': { section: 'spar', kind: 'switch', label: 'Ask before resigning', def: true, soon: 'L10a' },
-  'spar.speechRate': { section: 'spar', kind: 'choice', label: 'Voice: speed', def: 1, words: 'speech rate slower faster', soon: 'L10a',
+  'spar.level': { section: 'spar', kind: 'choice', label: 'Spar: level', def: 'near', words: 'strength rating elo stockfish', options: o<string | number>(['near', 'Near me'], ...SPAR_LEVELS.map((n) => [n, String(n)] as const)) },
+  'spar.askResign': { section: 'spar', kind: 'switch', label: 'Ask before resigning', def: true },
+  'spar.speechRate': { section: 'spar', kind: 'choice', label: 'Voice: speed', def: 1, words: 'speech rate slower faster',
     options: o([0.8, 'Slower'], [1, 'Normal'], [1.2, 'Faster']) },
 } as const satisfies Record<string, PrefDef>;
 
@@ -184,4 +182,3 @@ export function settingRows(): Array<{ id: string; section: PrefSection; label: 
   ]);
 }
 
-export const liveSections = () => PREF_SECTIONS.filter((s) => settingRows().some((r) => r.section === s.id));

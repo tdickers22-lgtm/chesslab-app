@@ -19,12 +19,12 @@ export default function NextCard({ next }: { next: NextAction }) {
           <Board fen={preview.fen} orientation={side} coordinates={false} />
         </Link>
         <div className="tn-copy">
-          <h2 id="today-next-title">Review your loss against {preview.opponent}</h2>
+          <h2 id="today-next-title">Review your {preview.result} against {preview.opponent}</h2>
           <p className="ui-muted">{preview.timeClass}, {preview.when}</p>
           <p>{moments.verified ? '' : 'About '}{moments.count} {moments.count === 1 ? 'moment' : 'moments'} to look at, {moments.minutes} minutes or so. The first is move {preview.move}.</p>
           <p><ToMove side={side} you /></p>
           <div className="ui-row">{button}</div>
-          {moments.others > 0 && <p><Link to="/games?result=loss&reviewed=0">{moments.others} more {moments.others === 1 ? 'loss' : 'losses'} to review</Link></p>}
+          {moments.others > 0 && <p><Link to="/games?reviewed=0">{moments.others} more {moments.others === 1 ? 'game' : 'games'} to review</Link></p>}
         </div>
       </section>
     );

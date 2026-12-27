@@ -1,8 +1,8 @@
 import { MODEL } from '../../shared/parity/model';
 
-export const PLAN_ID = 'v2';
+export const PLAN_ID = 'v3';
 
-export type Pass = 'sketch' | 'settle' | 'threat';
+export type Pass = 'sketch' | 'settle' | 'confirm' | 'threat';
 
 export interface Budget { nodes: number; lines: number }
 export interface Plan {
@@ -19,6 +19,14 @@ export interface Plan {
   doubtShare: number;
 
   swing: number;
+
+  confirm: number;
+
+  confirmBelow: number;
+
+  maxConfirmed: number;
+
+  confirmWeight: number;
 
   judge: Budget;
 
@@ -38,6 +46,10 @@ export const PLAN: Readonly<Plan> = Object.freeze({
   doubt: 120_000,
   doubtShare: 1 / 3,
   swing: 0.04,
+  confirm: 100_000,
+  confirmBelow: 0.16,
+  maxConfirmed: 24,
+  confirmWeight: 0.75,
   judge: { nodes: 50_000, lines: 2 },
   maxJudged: 10,
   depths: 5,
@@ -161,6 +173,7 @@ export function stageSteps(unit: Unit, stage: number, game: PlanGame, seen: Read
     .map((index) => ({ index, ...b, ...(index === unit.next && { discard: true }) }));
   const all = unit.next === null ? unit.own : [...unit.own, unit.next];
   if (unit.pass === 'sketch') return stage === 0 ? steps(all, plan.sketch) : null;
+  if (unit.pass === 'confirm') return stage === 0 ? steps(all, { nodes: plan.confirm, lines: 1 }) : null;
   const rounds = plan.rounds.length;
   if (stage === rounds) return steps(doubts(unit, game, seen, plan), { nodes: plan.doubt, lines: 1 });
   if (stage === rounds + 1) return steps(unit.judged ?? [], plan.judge).map((s) => ({ ...s, second: true }));
@@ -177,7 +190,45 @@ export function unitNodes(unit: Unit, plan: Plan = PLAN): number {
   const n = unit.own.length + (unit.next === null ? 0 : 1);
   if (unit.pass === 'threat') return THREAT_NODES;
   if (unit.pass === 'sketch') return n * plan.sketch.nodes;
+  if (unit.pass === 'confirm') return n * plan.confirm;
   return n * plan.rounds.reduce((a, b) => a + b, 0) + (unit.judged?.length ?? 0) * plan.judge.nodes + Math.ceil(plan.doubtShare * unit.own.length) * plan.doubt;
+}
+
+export function contested(game: PlanGame, at: (i: number) => Found, plan: Plan = PLAN): number[] {
+  const { pos, moves } = game, weak = moves.flatMap((mv, m) => {
+    if (mv.book || pos[m].exact || pos[m + 1].exact || pos[m].over || at(m).best === mv.uci) return [];
+    const loss = lossAt(game, m, at);
+    return loss >= MODEL.lines.inaccuracy && loss < plan.confirmBelow ? [{ m, loss }] : [];
+  }).sort((a, b) => a.loss - b.loss || a.m - b.m);
+  const taken = new Set<number>(), out: number[] = [];
+  for (const { m } of weak) {
+    const more = [m, m + 1].filter((i) => !taken.has(i) && !pos[i].over);
+    if (taken.size + more.length > plan.maxConfirmed) continue;
+    for (const i of more) taken.add(i);
+    out.push(m);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+export function refuted(own: readonly number[], game: PlanGame, first: (i: number) => Found, second: (i: number) => Found): number[] {
+  const line = MODEL.lines.inaccuracy, out = new Set<number>(), has = new Set(own);
+  for (const m of own) {
+    const mv = game.moves[m];
+    if (!mv || mv.book || first(m).best === mv.uci || lossAt(game, m, first) < line) continue;
+    if (second(m).best !== mv.uci && lossAt(game, m, second) >= line) continue;
+    for (const i of [m, m + 1]) if (has.has(i)) out.add(i);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+export function confirmUnits(weak: readonly number[], pos: readonly PlanPosition[]): Unit[] {
+  const own = [...new Set(weak.flatMap((m) => [m, m + 1]))].filter((i) => !pos[i].over).sort((a, b) => a - b);
+  const runs: number[][] = [];
+  for (const i of own) {
+    const last = runs[runs.length - 1];
+    if (last && last[last.length - 1] === i - 1) last.push(i); else runs.push([i]);
+  }
+  return runs.map((r) => ({ key: `confirm${r[0]}`, pass: 'confirm' as const, own: r, next: null }));
 }
 
 export const CANDIDATE_GAP = 0.05;

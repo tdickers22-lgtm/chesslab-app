@@ -1,14 +1,24 @@
-import { bottomSide } from '../lib/settings';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Chess } from 'chess.js';
+import { moveName, viewSide } from '../lib/settings';
+import { sfx } from '../lib/sound';
 import { useStudyBusy } from '../lib/studyTracker';
 import Board from './Board';
 import { api } from '../lib/api';
 import { playoutBody, playoutDefender, playoutPrompt, playoutState, type PlayoutServerStatus } from '../lib/playout';
 import { Button } from '../ui/Button';
-import StepSplit, { LessonCoach } from '../pages/courses/StepSplit';
+import { StepBar } from '../ui/StepBar';
+import { Verdict } from '../ui/Verdict';
+import StepSplit, { LessonCoach, useInView } from '../pages/courses/StepSplit';
 import type { PlayoutTarget } from '../../../shared/types';
 
-export default function PlayoutBoard({ initialFen, goal, prompt, target, kicker, intro, onMoved, onDone, children }: {
+interface Frame { fen: string; san?: string; last?: [string, string] }
+const REPLY_MS = 350;
+const after = (fen: string, uci: string): Frame | null => {
+  try { const c = new Chess(fen), m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); return { fen: c.fen(), san: m.san, last: [m.from, m.to] }; } catch { return null; }
+};
+
+export default function PlayoutBoard({ initialFen, goal, prompt, target, kicker, intro, says, end, onMoved, onDone, children }: {
   initialFen: string;
   goal: 'win' | 'draw';
 
@@ -18,6 +28,10 @@ export default function PlayoutBoard({ initialFen, goal, prompt, target, kicker,
   kicker?: string;
   intro?: string | null;
 
+  says?: ReactNode;
+
+  end?: ReactNode;
+
   onMoved?: () => void;
 
   onDone?: (reached: boolean) => void;
@@ -25,51 +39,85 @@ export default function PlayoutBoard({ initialFen, goal, prompt, target, kicker,
 }) {
   const spec = { goal, prompt, target };
   const [asking, setAsking] = useState(false);
-  const [fen, setFen] = useState(initialFen);
+  const [line, setLine] = useState<Frame[]>([{ fen: initialFen }]);
+  const [at, setAt] = useState(0);
   const [status, setStatus] = useState<PlayoutServerStatus>('continue');
   const [reason, setReason] = useState<string | undefined>();
+  const [answer, setAnswer] = useState<{ from: string; to: string; san: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [moves, setMoves] = useState(0);
+  const [turned, setTurned] = useState(false);
   const cb = useRef({ onMoved, onDone });
   cb.current = { onMoved, onDone };
-  const state = playoutState(status, moves, spec, reason);
-  const live = !state.finished;
-  useStudyBusy('course-playout', live);
+
+  const run = useRef(0);
   const color = initialFen.split(' ')[1] === 'w' ? 'white' : 'black';
-  const reset = () => { setFen(initialFen); setStatus('continue'); setReason(undefined); setMoves(0); setError(''); };
-  useEffect(reset, [initialFen]);
+  const moves = useMemo(() => line.filter((f, i) => i > 0 && f.fen.split(' ')[1] !== initialFen.split(' ')[1]).length, [line, initialFen]);
+  const state = playoutState(status, moves, spec, reason);
+  const live = !state.finished, end_ = line.length - 1, here = line[Math.min(at, end_)];
+  useStudyBusy('course-playout', live);
+  const put = (l: Frame[]) => { setLine(l); setAt(l.length - 1); };
+  const reset = useCallback(() => { run.current++; put([{ fen: initialFen }]); setStatus('continue'); setReason(undefined); setAnswer(null); setError(''); setBusy(false); }, [initialFen]);
+  useEffect(reset, [reset]);
+
+  const takeBack = () => {
+    run.current++;
+    let n = line.length - 1;
+    while (n > 0 && line[n].fen.split(' ')[1] === initialFen.split(' ')[1]) n--;
+    put(line.slice(0, Math.max(1, n))); setStatus('continue'); setReason(undefined); setAnswer(null); setError(''); setBusy(false);
+  };
 
   const play = async (from: string, to: string, promotion?: string) => {
     if (busy || !live) return;
-    setBusy(true); setError('');
+    const uci = from + to + (promotion ?? ''), was = line, mine = after(line[end_].fen, uci);
+    if (!mine) return;
+    const mineRun = ++run.current;
+    setBusy(true); setError(''); put([...was, mine]);
     cb.current.onMoved?.();
     try {
-      const r = await api<{ fen: string; status: PlayoutServerStatus; reason?: string }>('/playout/move', { json: playoutBody(fen, from + to + (promotion ?? ''), spec) });
-      const n = moves + 1;
-      setFen(r.fen); setStatus(r.status); setReason(r.reason); setMoves(n);
-      const after = playoutState(r.status, n, spec, r.reason);
-      if (after.finished) cb.current.onDone?.(after.reached);
+      const [r] = await Promise.all([
+        api<{ fen: string; status: PlayoutServerStatus; reason?: string; reply?: string; best?: string }>('/playout/move', { json: playoutBody(was[was.length - 1].fen, uci, spec) }),
+        new Promise((go) => { window.setTimeout(go, REPLY_MS); }),
+      ]);
+      if (mineRun !== run.current) return;
+      const reply = r.reply ? after(mine.fen, r.reply) : null, best = r.best ? after(mine.fen, r.best) : null;
+      put([...was, mine, ...(reply ? [reply] : [])]);
+      setStatus(r.status); setReason(r.reason);
+      setAnswer(best && r.best ? { from: r.best.slice(0, 2), to: r.best.slice(2, 4), san: best.san! } : null);
+      const now = playoutState(r.status, moves + 1, spec, r.reason);
+      if (now.finished) { (now.reached ? sfx.success : sfx.error)(); cb.current.onDone?.(now.reached); }
     } catch {
+      if (mineRun !== run.current) return;
+      put(was);
       setError(target?.engine ? 'The engine could not check this move. Please try again.' : 'The tablebase could not check this move. Please try again.');
-    } finally { setBusy(false); }
+    } finally { if (mineRun === run.current) setBusy(false); }
   };
 
+  const row = useInView(moves > 0 ? [status, state.finished, busy && moves === 1, error].join() : '', '.ui-verdict, .ls-feedback');
+  const side = viewSide(color, turned);
   return (
-    <StepSplit board={<Board fen={fen} orientation={bottomSide(color)} movableColor={!busy && live ? color : 'none'} onMove={play} />}>
+    <StepSplit look={{ fen: here.fen, side }}
+      controls={<><StepBar at={at} end={end_} onGo={setAt} onFlip={() => setTurned(!turned)} />{here.san && <span className="ui-muted mono">{moveName(here.san)}</span>}</>}
+      board={<Board fen={here.fen} lastMove={here.last} orientation={side} movableColor={!busy && live && at === end_ ? color : 'none'} onMove={play}
+        overlays={answer && at === end_ ? [{ orig: answer.from, dest: answer.to, brush: 'threat' }] : undefined} />}>
       {kicker && <div className="ls-kicker">{kicker}</div>}
-      <p className="ls-prompt">{playoutPrompt(spec)}</p>
-      {playoutDefender(spec) && <p className="ls-note">{playoutDefender(spec)}</p>}
+      {says ?? <p className="ls-prompt">{playoutPrompt(spec)}</p>}
+      {says && target?.engine && <p className="ls-note">Keep your advantage for {Math.ceil((target.holdPlies ?? 2) / 2)} moves. Stockfish 18 defends.</p>}
+      {!says && playoutDefender(spec) && <p className="ls-note">{playoutDefender(spec)}</p>}
       {intro && <p className="ls-note">{intro}</p>}
-      <p className={`ls-feedback${state.finished ? (state.reached ? ' feedback-good' : ' feedback-bad') : ''}`} aria-live="polite">
-        {busy ? 'Checking…' : state.message}
-      </p>
+      {state.finished
+        ? <Verdict tone={state.reached ? 'right' : 'wrong'} title={state.reached ? 'Done' : here.san && at === end_ ? `${moveName(here.san)} lets it slip` : 'Not this time'}>
+          <p>{answer ? `The answer is ${moveName(answer.san)}. ` : ''}{state.message}</p>
+        </Verdict>
+        : <p className="ls-feedback" aria-live="polite">{busy ? (target?.engine ? 'Stockfish is thinking.' : 'Checking.') : state.message}</p>}
+      {state.finished && end}
       {error && <p role="alert" className="feedback-bad">{error}</p>}
-      <div className="ls-actions">
-        <Button variant="plain" size="sm" onClick={reset}>Start again</Button>
+      <div className="ls-actions" ref={row}>
+        {moves > 0 && !state.reached && <Button size="sm" variant={live ? 'plain' : undefined} disabled={busy} onClick={takeBack}>Take the move back</Button>}
+        {moves > 0 && <Button variant="plain" size="sm" onClick={reset}>Start again</Button>}
         <Button variant="plain" size="sm" onClick={() => setAsking(!asking)}>{asking ? 'Close the Coach' : 'Ask about this position'}</Button>
       </div>
-      {asking && <LessonCoach fen={fen} />}
+      {asking && <LessonCoach fen={here.fen} />}
       {children}
     </StepSplit>
   );

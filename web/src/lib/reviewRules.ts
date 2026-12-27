@@ -1,18 +1,24 @@
 import type { MoveTree } from './moveTree';
+import type { Redone } from './redo';
+import type { MoveClass } from '../../../server/analysis/classify';
 import { replyIdeaSan } from '../../../shared/chess/replyIdea';
 import { MODEL } from '../../../shared/parity/model';
 import { pointsLost, type Rating } from '../../../shared/parity/expected';
 
-export interface MomentState {
-  visited: boolean;
-  tries: number;
-  found: boolean;
-  shown: boolean;
-  asked: boolean;
-}
-export const freshMoment = (): MomentState => ({ visited: false, tries: 0, found: false, shown: false, asked: false });
+export const answered = (x: Redone | undefined) => !!x && (x.misses > 0 || x.shown || x.san !== null);
 
-export const answered = (s: MomentState | undefined) => !!s && (s.tries > 0 || s.shown || s.asked || s.found);
+export const canRedo = (cls: MoveClass | null): boolean => cls === 'inaccuracy' || cls === 'mistake' || cls === 'miss' || cls === 'blunder';
+
+export function numberedSans(fen: string, sans: readonly string[]): string {
+  let no = Number(fen.split(' ')[5]) || 1;
+  let white = fen.split(' ')[1] !== 'b';
+  return sans.map((san, i) => {
+    const at = white ? `${no}.` : i === 0 ? `${no}...` : '';
+    if (!white) no++;
+    white = !white;
+    return at + san;
+  }).join(' ');
+}
 
 export function positionKey(fen: string): string {
   const f = fen.trim().split(/\s+/);
@@ -21,20 +27,16 @@ export function positionKey(fen: string): string {
 
 export function lockedMoment<M extends { ply: number; fenBefore: string }>(
   moments: readonly M[],
-  states: Readonly<Record<number, MomentState | undefined>>,
+  done: Readonly<Record<number, Redone | undefined>>,
   at: { fen: string | null; gamePly: number | null },
 ): M | null {
   const key = at.fen ? positionKey(at.fen) : null;
   for (const m of moments) {
-    if (answered(states[m.ply])) continue;
+    if (answered(done[m.ply])) continue;
     if (at.gamePly !== null && at.gamePly === m.ply - 1) return m;
     if (key !== null && positionKey(m.fenBefore) === key) return m;
   }
   return null;
-}
-
-export function findItFirstHidden(o: { locked: boolean; tryStatus: 'ready' | 'checking' | 'result' | null }): boolean {
-  return o.locked || (o.tryStatus !== null && o.tryStatus !== 'result');
 }
 
 export interface PlaybackIds { from: string; ids: readonly string[] }
@@ -60,12 +62,6 @@ export function lineBarShown(tree: MoveTree, p: PlayedLine | null, currentId: st
   return !!n && !n.game && p.ids.includes(currentId);
 }
 
-export function landVerdict<T extends { ply: number }>(shown: T | null, verdict: T, o: { sameRun: boolean; momentPly: number | null }): T | null {
-  if (o.sameRun) return verdict;
-  if (o.momentPly !== verdict.ply || shown !== null) return shown;
-  return verdict;
-}
-
 export function numberedLine(nodes: ReadonlyArray<{ moveNo: number; mover: 'w' | 'b' | null; san: string | null }>): string {
   return nodes.map((n, i) => {
     const san = n.san ?? '';
@@ -89,15 +85,6 @@ export function tryWinChances(momentEsBefore: number | null, judge: { esBest: nu
   const agree = Math.min(TRY_ES_AGREE, (esBest - esTry) / 2);
   if (Math.abs(momentEsBefore - esBest) <= agree) return { esBest: momentEsBefore, esTry };
   return { esBest, esTry };
-}
-
-export function recheckText(verified: boolean, waiting: string | null | undefined): string {
-  if (verified) return '';
-  if (!waiting) return ', being checked again';
-  if (/^Load /.test(waiting)) return ', being checked again, waiting: the computer is busy';
-  if (/recording/i.test(waiting)) return ', being checked again, waiting: a recording is running';
-  if (/Spar/i.test(waiting)) return ', being checked again, waiting: a Spar game is running';
-  return ', being checked again, waiting: another engine job is running';
 }
 
 export function loadErrorText(err: unknown): { text: string; retry: boolean } {
@@ -142,7 +129,8 @@ export function momentWhy(m: {
   const lost = Math.round(-m.materialDelta);
   if (lost >= 1) return `${chance}Allows ${at}${idea ? `, ${idea},` : ''} and loses ${lost} ${lost === 1 ? 'point' : 'points'} of material.`;
   if (idea) return `${chance}Allows ${at}, ${idea}.`;
-  return `${chance}The best answer is ${at}.`;
+
+  return `${chance}${m.fenAfter.split(' ')[1] === 'b' ? 'Black' : 'White'} answers ${at}.`;
 }
 
 export function refusedText(san: string, fen: string, reply: string | null, idea: string | null | undefined): string {

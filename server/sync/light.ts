@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { db, getMeta, setMeta } from '../db/index';
 import { analyzeGame } from '../analysis/analyzer';

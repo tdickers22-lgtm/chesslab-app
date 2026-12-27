@@ -14,6 +14,7 @@ const TIMEOUT_MS = 30_000;
 const SLICE = 20;
 
 export interface HistoryStatus {
+
   running: boolean;
 
   left: number | null;
@@ -32,7 +33,8 @@ const monthsLeft = (): string[] | null => {
 export function historyStatus(): HistoryStatus {
   const left = monthsLeft();
   const games = Number(db.prepare('SELECT COUNT(*) FROM games').pluck().get());
-  return { running: state.running, left: left?.length ?? null, total: Math.max(state.total, left?.length ?? 0), games, error: state.error };
+
+  return { running: state.running || !!left?.length, left: left?.length ?? null, total: Math.max(state.total, left?.length ?? 0), games, error: state.error };
 }
 
 export function starterLeft(): number {

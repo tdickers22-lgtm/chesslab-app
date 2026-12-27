@@ -25,7 +25,8 @@
 .bk-do .ui-btn { white-space: normal; text-align: center; }
 .bk-done { color: var(--text-2); font-weight: 400; font-size: var(--t-body); }
 .bk-practice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); }
-.bk-topics { overflow-x: auto; margin-bottom: var(--sp-3); }
+.bk-topics { margin-bottom: var(--sp-3); }
+@media (max-width: 760px) { .bk-topics .ui-seg { flex-wrap: wrap; } }
 .bk-topics .ui-seg { max-width: none; }
 
 .bk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 0 var(--sp-6); align-items: start; }

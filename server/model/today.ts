@@ -1,5 +1,6 @@
 import { fmtStudyDuration } from '../../shared/study';
 import { playerName } from '../../shared/identity';
+import type { PlanView } from './plan';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -23,8 +24,9 @@ export interface MomentLite {
   esAfter: number;
 }
 
-export interface LossState {
+export interface GameState {
   gameId: string;
+  result: 'loss' | 'draw' | 'win';
   opponent: string | null;
   timeClass: string;
 
@@ -70,16 +72,22 @@ export interface WeekState {
   todayStudyMs: number;
 }
 
+export interface RatingNow { timeClass: string; rating: number; change: number | null }
+
 export interface TodayState {
   now: number;
   date: string;
-  losses: LossState[];
+  games: GameState[];
   sync: SyncState;
   lesson: LessonState | null;
   hasCourses: boolean;
 
   drillDue: number | null;
+
+  endgames: { due: number; tried: number; solved: number };
+  openingsDue: number;
   puzzlesToday: { tried: number; solved: number };
+  ratings: RatingNow[];
   week: WeekState;
   attendance: { active30: number; active7: number };
 }
@@ -96,18 +104,21 @@ export interface NextAction {
   progress: { done: number; total: number } | null;
   gameId: string | null;
 
-  preview?: { fen: string; move: number; opponent: string; timeClass: string; when: string };
+  preview?: { fen: string; move: number; opponent: string; timeClass: string; when: string; result: GameState['result'] };
 
   moments: { count: number; verified: boolean; minutes: number; others: number } | null;
 }
 
 export interface SecondaryItem {
-  kind: 'lesson' | 'study' | 'drill' | 'puzzles';
-  label: string;
+  kind: 'newest' | 'drill' | 'openings' | 'endgames' | 'puzzles';
   title: string;
   detail: string;
+
+  time?: string;
   to: string;
 }
+
+export interface ContinueItem { title: string; detail: string; to: string }
 
 export interface WeekItem { value: string; label: string }
 export interface WeekLine { items: WeekItem[]; text: string }
@@ -119,6 +130,11 @@ export interface TodayPayload {
   attendance: { active30: number; active7: number };
   next: NextAction;
   secondary: SecondaryItem[];
+
+  plan: PlanView | null;
+  lesson: ContinueItem | null;
+
+  ratings: string | null;
   week: WeekLine;
   syncLine: string | null;
 }
@@ -164,19 +180,18 @@ const biggest = (moments: MomentLite[]): MomentLite | null =>
 const pct = (x: number) => `${Math.round(Math.max(0, Math.min(1, x)) * 100)}%`;
 const capitalised = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-export function reviewableLosses(state: Pick<TodayState, 'now' | 'losses'>): LossState[] {
+const RANK = { loss: 0, draw: 1, win: 2 } as const;
+
+export function reviewable(state: Pick<TodayState, 'now' | 'games'>): GameState[] {
   const since = state.now - REVIEW_WINDOW_MS;
-  return state.losses
-    .filter((l) => l.analysed && !l.reviewed && l.endTime * 1000 >= since)
-    .map((l) => ({ l, top: biggest(l.moments) }))
-    .filter((x): x is { l: LossState; top: MomentLite } => x.top !== null && x.top.drop >= REVIEW_MIN_DROP - 1e-9)
-    .sort((a, b) => b.top.drop - a.top.drop || b.l.endTime - a.l.endTime || a.l.gameId.localeCompare(b.l.gameId))
-    .map((x) => x.l);
+  return state.games
+    .filter((g) => g.analysed && !g.reviewed && g.endTime * 1000 >= since && (biggest(g.moments)?.drop ?? 0) >= REVIEW_MIN_DROP - 1e-9)
+    .sort((a, b) => RANK[a.result] - RANK[b.result] || b.endTime - a.endTime || a.gameId.localeCompare(b.gameId));
 }
 
-export function queuedLosses(state: Pick<TodayState, 'now' | 'losses'>): { queued: LossState[]; analysed: number } {
+export function queuedLosses(state: Pick<TodayState, 'now' | 'games'>): { queued: GameState[]; analysed: number } {
   const since = state.now - REVIEW_WINDOW_MS;
-  const recent = state.losses.filter((l) => l.endTime * 1000 >= since);
+  const recent = state.games.filter((l) => l.result === 'loss' && l.endTime * 1000 >= since);
   const queued = recent.filter((l) => !l.analysed && l.queued).sort((a, b) => b.endTime - a.endTime || a.gameId.localeCompare(b.gameId));
   return { queued, analysed: recent.filter((l) => l.analysed).length };
 }
@@ -185,28 +200,28 @@ const base = (kind: NextKind, title: string, detail: string | null, action: Next
   kind, title, detail, action, progress: null, gameId: null, moments: null,
 });
 
-function reviewCard(loss: LossState, others: number, now: number): NextAction {
+function reviewCard(loss: GameState, others: number, now: number): NextAction {
   const n = loss.moments.length;
   const minutes = reviewMinutes(n);
   const who = loss.opponent ? plainText(loss.opponent) : 'your opponent';
-  const title = `Review your loss vs ${who}: ${loss.verified ? '' : 'about '}${plural(n, 'key moment')}, about ${minutes} minutes`;
+  const title = `Review your ${loss.result} against ${who}: ${loss.verified ? '' : 'about '}${plural(n, 'key moment')}, about ${minutes} minutes`;
   const top = biggest(loss.moments);
   const parts = [`${capitalised(loss.timeClass)}, ${relativeWhen(loss.endTime, now)}.`];
-  if (loss.verified && top) parts.push(`Biggest: move ${top.moveNo}, win chance ${pct(top.esBefore)} to ${pct(top.esAfter)}.`);
-  else parts.push('Win chances show once the engine has rechecked each moment.');
-  if (others > 0) parts.push(`${plural(others, 'more loss', 'more losses')} to review.`);
+  if (loss.verified && top) parts.push(`Biggest: move ${top.moveNo}, expected score ${pct(top.esBefore)} to ${pct(top.esAfter)}.`);
+  else parts.push('The numbers show once the engine has rechecked each moment.');
+  if (others > 0) parts.push(`${plural(others, 'more game', 'more games')} to review.`);
   const card = base('review', title, parts.join(' '), { type: 'link', label: 'Start review', to: `/games/${encodeURIComponent(loss.gameId)}` });
   card.gameId = loss.gameId;
   card.moments = { count: n, verified: loss.verified, minutes, others };
   const first = loss.moments[0];
   if (first?.fenBefore) card.preview = {
     fen: first.fenBefore, move: first.moveNo, opponent: who,
-    timeClass: capitalised(loss.timeClass), when: relativeWhen(loss.endTime, now),
+    timeClass: capitalised(loss.timeClass), when: relativeWhen(loss.endTime, now), result: loss.result,
   };
   return card;
 }
 
-function analysingCard(queued: LossState[], analysed: number, sync: SyncState): NextAction {
+function analysingCard(queued: GameState[], analysed: number, sync: SyncState): NextAction {
   const n = queued.length;
   const newest = queued[0];
   const to = `/games/${encodeURIComponent(newest.gameId)}`;
@@ -241,8 +256,8 @@ function idleCard(): NextAction {
 }
 
 export function pickNextAction(state: TodayState): NextAction {
-  const reviewable = reviewableLosses(state);
-  if (reviewable.length) return reviewCard(reviewable[0], reviewable.length - 1, state.now);
+  const games = reviewable(state);
+  if (games.length) return reviewCard(games[0], games.length - 1, state.now);
 
   const { queued, analysed } = queuedLosses(state);
   if (queued.length) return analysingCard(queued, analysed, state.sync);
@@ -251,31 +266,47 @@ export function pickNextAction(state: TodayState): NextAction {
   return idleCard();
 }
 
-export function secondaryItems(state: TodayState): SecondaryItem[] {
+export const aboutTime = (n: number, seconds: number): string => { const m = Math.max(1, Math.round((n * seconds) / 60)); return `about ${plural(m, 'minute')}`; };
+
+export const SECONDS = { mistakes: 40, openings: 15, endgames: 90, puzzles: 45, lesson: 90 } as const;
+
+export function secondaryItems(state: TodayState, next: NextAction = pickNextAction(state)): SecondaryItem[] {
   const out: SecondaryItem[] = [];
-  const l = state.lesson;
-  if (l) {
-    out.push({
-      kind: 'lesson', label: 'Continue', title: shortTitle(l.courseTitle),
-      detail: `Lesson ${l.index} of ${l.total}: ${shortTitle(l.lessonTitle)}`,
-      to: `/courses/${encodeURIComponent(l.courseId)}?lesson=${encodeURIComponent(l.lessonId)}`,
-    });
-  } else if (state.hasCourses) {
-    out.push({ kind: 'study', label: 'Study', title: 'Your courses', detail: 'Start the first one', to: '/learn' });
+
+  const newest = [...state.games].sort((a, b) => b.endTime - a.endTime)[0];
+  if (newest && !newest.reviewed && newest.gameId !== next.gameId && state.now - newest.endTime * 1000 < 24 * HOUR) {
+    const how = { loss: 'Lost', draw: 'Drawn', win: 'Won' }[newest.result];
+    out.push({ kind: 'newest', title: 'Your newest game', detail: `${how} against ${newest.opponent ? plainText(newest.opponent) : 'your opponent'}, ${newest.timeClass}, ${relativeWhen(newest.endTime, state.now)}`, to: `/games/${encodeURIComponent(newest.gameId)}` });
   }
   const due = state.drillDue;
   out.push({
-    kind: 'drill', label: 'Train', title: 'My mistakes',
+    kind: 'drill', title: 'My mistakes',
     detail: due === null ? 'Positions from your own games' : due > 0 ? `${plural(due, 'position')} for today` : 'Nothing left for today',
-    to: '/puzzles/mistakes',
+    ...(due ? { time: aboutTime(due, SECONDS.mistakes) } : {}), to: '/puzzles/mistakes',
+  });
+  if (state.openingsDue > 0) out.push({ kind: 'openings', title: 'Openings', detail: `${plural(state.openingsDue, 'position')} of your lines for today`, time: aboutTime(state.openingsDue, SECONDS.openings), to: '/openings' });
+  const e = state.endgames;
+  const did = (x: { tried: number; solved: number }, word: string) => `${x.solved} of ${x.tried} ${word} today`;
+  out.push({
+    kind: 'endgames', title: 'Endgames',
+    detail: [e.due > 0 ? `${e.due} you missed ${e.due === 1 ? 'is' : 'are'} back` : null, e.tried > 0 ? did(e, 'right') : null].filter(Boolean).join(', ') || 'All kinds, near your rating',
+    ...(e.due ? { time: aboutTime(e.due, SECONDS.endgames) } : {}), to: '/endgames/mixed',
   });
   const p = state.puzzlesToday;
-  out.push({
-    kind: 'puzzles', label: 'Train', title: 'Puzzles',
-    detail: p.tried > 0 ? `${p.solved} of ${p.tried} solved today` : 'At your level',
-    to: '/puzzles?pool=new',
-  });
+  out.push({ kind: 'puzzles', title: 'Puzzles', detail: p.tried > 0 ? did(p, 'solved') : 'At your level', to: '/puzzles?pool=new' });
   return out;
+}
+
+export function continueItem(state: Pick<TodayState, 'lesson' | 'hasCourses'>): ContinueItem | null {
+  const l = state.lesson;
+  if (l) return { title: shortTitle(l.courseTitle), detail: `Lesson ${l.index} of ${l.total}: ${shortTitle(l.lessonTitle)}`, to: lessonLink(l) };
+  return state.hasCourses ? { title: 'Your courses', detail: 'Start the first one', to: '/learn' } : null;
+}
+export const lessonLink = (l: { courseId: string; lessonId: string }): string => `/courses/${encodeURIComponent(l.courseId)}?lesson=${encodeURIComponent(l.lessonId)}`;
+
+export function ratingLine(all: readonly RatingNow[]): string | null {
+  const one = (r: RatingNow) => `${capitalised(r.timeClass)} ${r.rating}${r.change ? `, ${r.change > 0 ? 'up' : 'down'} ${Math.abs(r.change)} in 30 days` : r.change === 0 ? ', the same as 30 days ago' : ''}.`;
+  return all.length ? all.map(one).join(' ') : null;
 }
 
 export function weekLine(w: WeekState): WeekLine {
@@ -303,14 +334,18 @@ export function syncLine(sync: SyncState, now: number): string | null {
   return `Games synced ${ago}${q > 0 ? `, ${q} waiting for analysis` : ''}.`;
 }
 
-export function composeToday(state: TodayState): TodayPayload {
+export function composeToday(state: TodayState, plan: PlanView | null = null): TodayPayload {
+  const next = pickNextAction(state);
   return {
     generatedAt: state.now,
     date: state.date,
     greeting: greeting(new Date(state.now).getHours()),
     attendance: state.attendance,
-    next: pickNextAction(state),
-    secondary: secondaryItems(state),
+    next,
+    secondary: secondaryItems(state, next),
+    plan,
+    lesson: continueItem(state),
+    ratings: ratingLine(state.ratings),
     week: weekLine(state.week),
     syncLine: syncLine(state.sync, state.now),
   };

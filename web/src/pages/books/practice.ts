@@ -23,6 +23,10 @@ export function practiceOf(code: string): Practice | null {
     const path = `/puzzles/${id}`, route = ROUTES.find((r) => r.path === path);
     return route ? { code, label: route.label, to: path } : null;
   }
+  if (kind === 'w' || kind === 'b') {
+    const sans = id.split(',').filter(Boolean);
+    return sans.length ? { code, label: `Your lines after ${sans.map((x, i) => (i % 2 ? x : `${i / 2 + 1}.${x}`)).join(' ')}`, to: `/openings?s=lines&color=${kind === 'w' ? 'white' : 'black'}&m=${sans.join(',')}` } : null;
+  }
   return null;
 }
 

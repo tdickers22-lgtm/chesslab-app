@@ -201,6 +201,7 @@ export function liveSourceText(snap: LiveSnapshot | null, status: LiveStatus): s
   if (snap?.terminal) return 'Game over';
   if (snap && snap.depth > 0) return Math.abs(snap.lines[0]?.cpWhite ?? snap.cpWhite ?? 0) >= TB_BAND_MIN ? 'Tablebase win' : 'Live engine';
   if (status === 'paused') return 'Engine paused';
+  if (status === 'preempted') return 'The engine is on another board';
   return 'Engine starting';
 }
 

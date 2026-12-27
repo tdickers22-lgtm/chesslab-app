@@ -25,7 +25,7 @@ export default function Header({ report, oppName, userColor, analyzed, analysing
         <span className="rh-who" title={who === 'opp' ? oppName : undefined}><span className={`side-dot ${color}`} />{who === 'user' ? 'You' : 'Them'}</span>
         <span className="rh-acc"><b data-acc={who}>{p?.accuracy == null ? '?' : `${p.accuracy.toFixed(1)}%`}</b> accuracy</span>
         {!status && (p?.gameRating
-          ? <span className="rh-rating" title={p.gameRating.basis}>rating <b data-testid={`game-rating-${who}`}>{gameRatingText(p.gameRating)}</b></span>
+          ? <span className="rh-rating" title={p.gameRating.basis}>played like <b data-testid={`game-rating-${who}`}>{gameRatingText(p.gameRating)}</b></span>
           : <span className="rh-rating" title={p?.gameRatingNote?.text}>no rating</span>)}
       </div>
     );

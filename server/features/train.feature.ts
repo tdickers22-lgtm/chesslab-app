@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Feature } from './loader';
 import { db } from '../db/index';
 import { doseStatus } from '../model/srs';
-import { convertTargets, missedChanceCount } from '../model/session/context';
+import { convertTargets, missedChanceCount } from '../model/points';
 import { modeNumbers } from '../model/modes';
 import { countOpeningsDue } from '../repertoire/deck';
 import { ownDeck, ownEndings } from '../endgames/decks';

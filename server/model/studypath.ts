@@ -3,11 +3,13 @@ import type {Course} from '../../shared/types';
 
 export interface PathV3 { edition?: number; lessons: Array<{ course: string; lesson: string; prereqs?: string[]; week?: number }> }
 
+const shaped = (c: Course) => c.lessons.length > 0 && c.lessons.every((l) => l.shape);
+
 export function pathV3Active(courses: Course[], p: PathV3 | null | undefined): p is PathV3 {
   if (!p || !Array.isArray(p.lessons) || !p.lessons.length) return false;
   const inPath = new Set(p.lessons.map((x) => x.course));
   const path = courses.filter((c) => !c.library);
-  return path.length > 0 && path.every((c) => inPath.has(c.id));
+  return path.length > 0 && path.every((c) => inPath.has(c.id) || shaped(c)) && path.some((c) => inPath.has(c.id));
 }
 
 const keyOf = (c: string, l: string) => `${c}/${l}`;
@@ -16,6 +18,11 @@ function publishedPath(courses: Course[], p: PathV3) {
   const byId = new Map(courses.map((c) => [c.id, c]));
   const out: Array<{ course: Course; lessonId: string; title: string; prereqs: string[] }> = [];
   const seen = new Set<string>();
+  const inPath = new Set(p.lessons.map((e) => e.course));
+  for (const c of courses) {
+    if (c.library || inPath.has(c.id) || !shaped(c)) continue;
+    for (const l of c.lessons) { seen.add(keyOf(c.id, l.id)); out.push({ course: c, lessonId: l.id, title: l.title, prereqs: [] }); }
+  }
   for (const e of p.lessons) {
     const c = byId.get(e.course);
     const l = c?.lessons.find((x) => x.id === e.lesson);
@@ -112,5 +119,14 @@ export function continueLesson(courses: Course[], progress: Record<string, strin
     const n = nextInPath(courses, progress, p);
     if (n) return { courseId: n.courseId, lessonId: n.lessonId };
   }
+  return null;
+}
+
+export function currentLesson(courses: Course[], progress: Record<string, string[]>, bookmark: StudyBookmark | null, p: PathV3 | null | undefined, log: Array<{ c: string }> = []): { courseId: string; lessonId: string } | null {
+  const own = continueLesson(courses, progress, bookmark, p);
+  if (own || pathV3Active(courses, p)) return own;
+  const studied = [...new Set([...log].reverse().map((r) => r?.c).concat(Object.keys(progress)))];
+  const order = studyPath(courses, progress);
+  for (const c of [...studied.flatMap((id) => order.filter((x) => x.id === id)), ...order]) if (c.nextLesson) return { courseId: c.id, lessonId: c.nextLesson.id };
   return null;
 }

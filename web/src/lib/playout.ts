@@ -28,16 +28,17 @@ export function playoutBody(fen: string, move: string, spec: PlayoutSpec): Recor
 export function playoutState(status: PlayoutServerStatus, moves: number, spec: PlayoutSpec, reason?: string): PlayoutState {
   const hold = spec.target?.holdPlies && spec.target.holdPlies > 0 ? spec.target.holdPlies : null;
   if (status === 'won') return { finished: true, reached: spec.goal === 'win', message: spec.goal === 'win' ? 'Converted. Well played.' : 'The game was won.' };
-  if (status === 'drawn') return spec.goal === 'draw' ? { finished: true, reached: true, message: 'Draw held.' } : { finished: true, reached: false, message: 'The game ended in a draw. Reset and try again.' };
+  if (status === 'drawn') return spec.goal === 'draw' ? { finished: true, reached: true, message: 'Draw held.' } : { finished: true, reached: false, message: 'The game ended in a draw. Take your move back and try another.' };
   if (status === 'failed') {
-    const why = reason?.trim() || (engineJudged(spec) ? 'The evaluation dropped below the goal.' : 'The tablebase result changed.');
-    return { finished: true, reached: false, message: `${why} Reset and try again.` };
+    const why = reason?.trim() || (engineJudged(spec) ? 'That gives your advantage away.' : 'The tablebase result changed.');
+    return { finished: true, reached: false, message: `${why} Take your move back and try another.` };
   }
   const plies = moves * 2;
   if (hold && plies >= hold) {
     if (spec.goal === 'draw') return { finished: true, reached: true, message: `Draw held for ${moves} moves.` };
-    if (engineJudged(spec)) return { finished: true, reached: true, message: `You kept ${ENGINE_NAME} at ${(spec.target!.engine!.minCp / 100).toFixed(1)} pawns or more in your favour for ${moves} moves.` };
+    if (engineJudged(spec)) return { finished: true, reached: true, message: `You kept the advantage for ${moves} moves against Stockfish. Well played.` };
   }
   const left = hold ? Math.ceil((hold - plies) / 2) : 0;
+  if (!moves) return { finished: false, reached: false, message: left > 0 ? `Your move. ${left} good moves to go.` : 'Your move.' };
   return { finished: false, reached: false, message: `Your move. ${moves} ${moves === 1 ? 'move' : 'moves'} played${left > 0 ? `, ${left} to go` : ''}.` };
 }

@@ -5,7 +5,7 @@ import {
   geometryClaims, moveAttackClaims, checkMarkClaims, vetoScope, type Claim, type ClaimKind, type ClaimScope, type LegacyEvalKind,
 } from './extract';
 import { checkClaim, holdsOn, legacyEvalTruth, newSentenceState, type ClaimContext, type ClaimResult, type Fact } from './check';
-import { CHAT, COURSE, type Policy, type PolicyName } from './policy';
+import { CHAT, type Policy, type PolicyName } from './policy';
 import type { Verdict } from './evalBands';
 
 export * from './tokens';

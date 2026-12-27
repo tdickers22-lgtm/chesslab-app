@@ -110,6 +110,11 @@
 .board-wrap .ov-check circle { fill: var(--warn, var(--accent)); opacity: 0.9; }
 .board-wrap .ov-check path { stroke: var(--badge-ink, var(--text)); stroke-width: 4; stroke-linecap: round; }
 .board-wrap .ov-check.mate circle { fill: var(--danger); }
+
+.board-wrap .ov-mark { opacity: 0.5; }
+.board-wrap .ov-mark.key { fill: var(--blue); }
+.board-wrap .ov-mark.good { fill: var(--good, var(--accent2)); }
+.board-wrap .ov-mark.bad { fill: var(--danger); }
 .board-wrap .ov-tint { opacity: 0.16; }
 .board-wrap .ov-tint.n2 { opacity: 0.26; }
 .board-wrap .ov-tint.n3 { opacity: 0.36; }

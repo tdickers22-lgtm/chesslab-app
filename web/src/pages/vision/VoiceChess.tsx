@@ -1,9 +1,10 @@
-import { bottomSide } from '../../lib/settings';
+import { bottomSide, pref } from '../../lib/settings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { isVoiceElo } from '../../../../shared/chess/voiceMoves';
 import type { BlindfoldScore } from '../../../../shared/chess/blindfoldRating';
+import { SITE } from '../../../../shared/where';
 import Board from '../../components/Board';
 import VoiceSetup from '../../components/VoiceSetup';
 import { api, newClientId } from '../../lib/api';
@@ -18,7 +19,8 @@ import SquareBoard from './SquareBoard';
 import '../vision.css';
 
 type Color = 'w' | 'b';
-type Game = { id: string; elo: number; color: Color; moves: string[]; result: string | null; rated?: boolean };
+
+type Game = { id: string; elo: number; color: Color; moves: string[]; result: string | null; rated?: boolean; kept?: boolean };
 type Turn = { moves: string[]; result: string | null; player: string | null; opponent: string | null; prompt?: string; score?: BlindfoldScore };
 type MoveInput = { speech: string } | { move: string };
 type Phase = 'ready' | 'opening microphone' | 'listening' | 'hearing you' | 'thinking' | 'speaking';
@@ -120,7 +122,10 @@ export default function VoiceChess() {
   const current = useRef(game);
   const history = useRef(games);
   const generation = useRef(0);
+  const talking = useRef(false);
+  const [talks, setTalks] = useState(false);
   const resigning = useRef(false);
+  const [sure, setSure] = useState(false);
   const moves = game?.moves;
   const position = useMemo(() => {
     if (!moves) return null;
@@ -147,6 +152,23 @@ export default function VoiceChess() {
       speaker.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      for (const g of history.current.filter((x) => x.result && !x.kept && x.moves.length >= 2)) {
+        try { await api('/voice-chess/review', { json: g }); } catch (e) { if (/^400/.test((e as Error).message)) { mark(g.id); continue; } return; }
+        if (gone) return;
+        mark(g.id);
+      }
+    })();
+    return () => { gone = true; };
+  }, [game?.id, game?.result]);
+  function mark(id: string) {
+    history.current = history.current.map((g) => (g.id === id ? { ...g, kept: true } : g));
+    if (current.current?.id === id) current.current = { ...current.current, kept: true };
+    try { localStorage.setItem(STORAGE, JSON.stringify(history.current)); } catch {  }
+  }
 
   function save(next: Game, score?: BlindfoldScore) {
     const saved = [next, ...history.current.filter(g => g.id !== next.id)].slice(0, 40);
@@ -178,11 +200,21 @@ export default function VoiceChess() {
     setAudioError(false);
   }
 
+  function cutIn() {
+    if (!talking.current) return;
+    operation.current?.abort();
+    operation.current = null;
+    talking.current = false;
+    setTalks(false);
+  }
+
   async function reply(text: string, signal: AbortSignal, visible = text) {
     if (signal.aborted) return;
     setCaption(visible);
     lastReply.current = text;
     if (!speaker.current || playbackBlocked.current) return;
+    talking.current = true;
+    setTalks(true);
     try {
       await speaker.current.say(text, signal, () => setPhase('speaking'));
 
@@ -192,6 +224,8 @@ export default function VoiceChess() {
         playbackBlocked.current = true;
         setAudioError(true);
       }
+    } finally {
+      if (!signal.aborted) { talking.current = false; setTalks(false); }
     }
   }
 
@@ -324,6 +358,7 @@ export default function VoiceChess() {
     setCaption('');
     setShowBoard(false);
     setTypedMove('');
+    setSure(false);
     resigning.current = false;
     lastReply.current = '';
     const next = { id: newClientId(), moves: [], result: null, color, elo: opponent, rated };
@@ -352,9 +387,11 @@ export default function VoiceChess() {
   function submitMove(text: string) {
     const activeGame = current.current;
     const move = text.trim();
+    cutIn();
     if (!activeGame || activeGame.result || !move || operation.current) return;
     if (!audioError) unlockSpeaker();
     resigning.current = false;
+    setSure(false);
     void act(signal => playTurn(activeGame, { move }, signal));
   }
 
@@ -367,13 +404,17 @@ export default function VoiceChess() {
   const supported = canUseVoiceAudio();
   const active = game && !game.result;
   const waiting = phase === 'opening microphone' || phase === 'thinking' || phase === 'speaking';
+
+  const held = waiting && !talks;
   const canStart = !waiting && (rated || isVoiceElo(Number(elo)));
   const ratings = readBlindfoldRatings();
   const orientation = game?.color === 'b' ? 'black' : 'white';
   const analysisQuery = position ? new URLSearchParams({ fen: position.fen, orientation, from: 'voice' }) : null;
   const finished = games.filter(item => item.result);
+
+  const typeOnly = !supported || available === false;
   const setupFeedback = (!supported || available !== true || waiting) && <>
-    {(!supported || available === false) && <p>The microphone cannot be used here. You can type your moves.</p>}
+    {typeOnly && <p>{SITE ? 'Saying your moves needs the ChessLab app on a Mac.' : 'The microphone cannot be used here.'}</p>}
     {available === null && supported && <p role="status">Getting the voice ready</p>}
     {waiting && <p role="status">{phase === 'opening microphone' ? 'Opening the microphone' : 'Starting the game'}</p>}
   </>;
@@ -384,16 +425,17 @@ export default function VoiceChess() {
     return (
       <TrainerLayout
         board={showBoard && position
-          ? <Board fen={position.fen} orientation={bottomSide(orientation)} movableColor={waiting ? 'none' : orientation}
+          ? <Board fen={position.fen} orientation={bottomSide(orientation)} movableColor={held ? 'none' : orientation}
             lastMove={position.last && [position.last.from, position.last.to]}
             onMove={(from, to, promotion) => submitMove(from + to + (promotion ?? ''))} />
           : <SquareBoard orientation={bottomSide(orientation)} coords />}
-        strip={position && <Button variant="quiet" size="sm" disabled={waiting && !!game.rated} aria-expanded={showBoard} onClick={() => { practice(); setShowBoard((v) => !v); }}>{showBoard ? 'Hide the pieces' : 'Show the pieces'}</Button>}
+        strip={position && <Button variant="quiet" size="sm" disabled={held && !!game.rated} aria-expanded={showBoard} onClick={() => { practice(); setShowBoard((v) => !v); }}>{showBoard ? 'Hide the pieces' : 'Show the pieces'}</Button>}
         actions={(
           <>
-            <Button variant="quiet" disabled={waiting} onClick={() => { stopMic(); save({ ...game, result: 'You resigned.' }, 0); }}>Resign</Button>
+            <Button variant={sure ? 'danger' : 'quiet'} disabled={held} onClick={() => { if (!sure && pref('spar.askResign')) { setSure(true); return; } setSure(false); cutIn(); stopMic(); save({ ...game, result: 'You resigned.' }, 0); }}>{sure ? 'Yes, resign' : 'Resign'}</Button>
+            {sure && <Button variant="quiet" onClick={() => setSure(false)}>No</Button>}
             {micOn ? <Button variant="plain" className="end" onClick={stopMic}>Stop the microphone</Button>
-              : <Button variant="plain" className="end" disabled={waiting || !supported || !available} onClick={resumeMic}>Use the microphone</Button>}
+              : !typeOnly && <Button variant="plain" className="end" disabled={waiting || !supported || !available} onClick={resumeMic}>Use the microphone</Button>}
           </>
         )}
       >
@@ -404,11 +446,11 @@ export default function VoiceChess() {
         {audioError && <p role="alert" className="ui-error">The sound did not play. Press Say it again.</p>}
         <form className="blind-move-form" onSubmit={event => { event.preventDefault(); submitMove(typedMove); }}>
           <input aria-label="Type a move" value={typedMove} onChange={event => setTypedMove(event.target.value)} placeholder="dxc4, then Enter" maxLength={24} autoComplete="off" autoCapitalize="none" spellCheck={false} />
-          <Button type="submit" variant="plain" disabled={waiting || !typedMove.trim()}>Play</Button>
+          <Button type="submit" variant="plain" disabled={held || !typedMove.trim()}>Play</Button>
         </form>
         <p className="ui-row">
           {lastReply.current && <Button variant="plain" size="sm" disabled={waiting} onClick={repeatReply}>Say it again</Button>}
-          {analysisQuery && <Button variant="plain" size="sm" disabled={waiting && !!game.rated} onClick={() => { practice(); navigate(`/games/board?${analysisQuery}`); }}>Analyse the position</Button>}
+          {analysisQuery && <Button variant="plain" size="sm" disabled={held && !!game.rated} onClick={() => { practice(); navigate(`/games/board?${analysisQuery}`); }}>Analyse the position</Button>}
         </p>
         {micOn && <p className="ui-muted">Say a move, or ask what stands on a square. You can also say repeat, take back or resign.</p>}
         {game.rated && <p className="ui-muted">Showing the pieces, analysing or taking back a move turns it into a practice game.</p>}
@@ -418,12 +460,14 @@ export default function VoiceChess() {
   return (
     <Page>
       {error && <p role="alert" className="ui-error">{error}</p>}
-      <p>You say your moves and hear the replies. The pieces stay hidden until you ask for them.</p>
+      <p>{typeOnly ? 'You type your moves and hear the replies.' : 'You say your moves and hear the replies.'} The pieces stay hidden until you ask for them.</p>
       <VoiceSetup rated={rated} setRated={setRated} rating={ratings.rating} elo={elo} setElo={setElo} color={color} setColor={setColor} feedback={setupFeedback}>
-        <Button disabled={!canStart || !supported || !available} onClick={() => startGame(true)}>Start</Button>
-        <Button variant="plain" disabled={!canStart} onClick={() => startGame(false)}>Start, I type my moves</Button>
+        {typeOnly ? <Button disabled={!canStart} onClick={() => startGame(false)}>Start</Button> : <>
+          <Button disabled={!canStart || !available} onClick={() => startGame(true)}>Start</Button>
+          <Button variant="plain" disabled={!canStart} onClick={() => startGame(false)}>Start, I type my moves</Button>
+        </>}
       </VoiceSetup>
-      <p className="ui-muted">On a phone without internet it works too: <a href="/offline/">open the offline version</a>.</p>
+      {!SITE && <p className="ui-muted">On a phone without internet it works too: <a href="/offline/">open the offline version</a>.</p>}
       {!!finished.length && (
         <section aria-label="Earlier games">
           <h2>Earlier games</h2>

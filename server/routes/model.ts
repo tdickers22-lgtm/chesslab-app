@@ -5,13 +5,12 @@ import { parseSet, themeTags } from '../../shared/puzzleSet';
 import { levelOfSet, pageOfSet } from '../../shared/ratings';
 import { warmDrillLines, withDrillLines } from '../model/drilline';
 import { cardThemes } from '../model/cardThemes';
-import { bringBack, dailyDeck, deckStatus, parkAgain, parkedCards, sibling, themedCards, toldDeck, undoDeck } from '../model/deck';
+import { bringBack, dailyDeck, deckStatus, parkedCards, sibling, themedCards, toldDeck, undoDeck } from '../model/deck';
 import { answerCard, cardLevel, type SrsCardRow } from '../model/srs';
 import { nearest } from '../model/ratings';
 import { judge } from '../judge';
-import { activeBlock } from '../model/session/store';
-import { currentRapidRating, filteredSrsCards, filteredSrsPool, missedChanceCards, missedChanceCount } from '../model/session/context';
-import { LEAKS, type Leak } from '../model/session/types';
+import { currentRapidRating, missedChanceCards, missedChanceCount, ownCardCount, ownCards } from '../model/points';
+import { LEAKS } from '../../shared/leaks';
 import { db } from '../db/index';
 import { readPrefs } from '../prefs';
 import { gameAt } from '../model/positionBankBuild';
@@ -32,7 +31,6 @@ function stashTarget(puzzleId: string, theme: string): void {
 }
 
 router.get('/report', (_req, res) => res.json(model.report()));
-router.get('/calibration', (_req, res) => res.json(model.computeCalibration()));
 
 router.get('/next', (req, res) => {
   const track = String(req.query.track || 'standard');
@@ -59,17 +57,6 @@ router.get('/next', (req, res) => {
     res.status(e instanceof NoPuzzle ? 404 : 500).json({ error: (e as Error).message });
   }
 });
-
-function attributedBlockId(req: { body?: unknown; query?: unknown }): string | undefined {
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  const query = (req.query ?? {}) as Record<string, unknown>;
-  const raw = typeof body.blockId === 'string' ? body.blockId
-    : typeof query.blockId === 'string' ? query.blockId : '';
-  const claimed = raw.trim();
-  if (!claimed) return undefined;
-  const active = activeBlock();
-  return active && active.blockId === claimed ? claimed : undefined;
-}
 
 const TRACKS: readonly model.Track[] = ['standard', 'blind', 'calc', 'chances', 'defend', 'tactic'];
 
@@ -103,7 +90,6 @@ router.post('/attempt', async (req, res) => {
     clientId: typeof clientId === 'string' ? clientId : undefined,
     verified: derived == null ? undefined : true,
     probe: probe == null ? undefined : probe === true || probe === 1,
-    blockId: attributedBlockId(req),
     peek: peek === true, ahead: given,
     page: page === undefined ? undefined : page === null ? [] : [page],
     ts: Number(ts) > 0 ? Math.max(Date.now() - 30 * 86_400_000, Math.min(Date.now(), Number(ts))) : undefined,
@@ -143,7 +129,6 @@ router.post('/srs/deck/undo', (_req, res) => {
   if (!undoDeck()) { res.status(409).json({ error: 'The 30 days are over. Bring cards back one by one.' }); return; }
   res.json({ deck: deckStatus() });
 });
-router.post('/srs/deck/park', (_req, res) => { parkAgain(); res.json({ deck: deckStatus() }); });
 router.post('/srs/deck/back', (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 200);
   if (!ids.length) { res.status(400).json({ error: 'need ids' }); return; }
@@ -165,26 +150,13 @@ router.post('/srs/add', (req, res) => {
 });
 
 router.get('/srs/filtered', (req, res) => {
-  const rawLeak = typeof req.query.leak === 'string' ? req.query.leak.trim() : '';
-  const leak = rawLeak ? (LEAKS as readonly string[]).includes(rawLeak) ? (rawLeak as Leak) : undefined : null;
-  if (leak === undefined) {
-    res.status(400).json({ error: `leak must be one of ${LEAKS.join('|')}` });
-    return;
-  }
-  const rawLimit = Number(req.query.limit);
-  const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.round(rawLimit))) : 30;
+  const raw = typeof req.query.leak === 'string' ? req.query.leak.trim() : '', leak = raw ? LEAKS.find((l) => l === raw) : null;
+  if (leak === undefined) { res.status(400).json({ error: `leak must be one of ${LEAKS.join('|')}` }); return; }
   try {
-    const nowTs = Date.now();
-    const { cards, pending } = served(filteredSrsCards({ leak, limit, nowTs }));
-    const pool = filteredSrsPool(nowTs);
-    res.json({
-      cards,
-      pool: { total: leak ? pool.byLeak[leak] ?? 0 : pool.total, leak },
-    });
+    const { cards, pending } = served(ownCards({ leak, limit: Number(req.query.limit) || 30 }));
+    res.json({ cards, pool: { total: ownCardCount(leak), leak } });
     void warmDrillLines(pending);
-  } catch (e) {
-    res.status(500).json({ error: (e as Error).message });
-  }
+  } catch (e) { res.status(500).json({ error: (e as Error).message }); }
 });
 
 router.get('/srs/chances', (_req, res) => {

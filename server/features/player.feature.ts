@@ -9,7 +9,7 @@ import { db } from '../db/index';
 
 const router = express.Router();
 
-const analysed = () => Number(db.prepare('SELECT COUNT(*) FROM games WHERE analyzed = 1').pluck().get());
+const analysed = () => Number(db.prepare('SELECT COUNT(*) FROM games WHERE analyzed = 1 -- all kinds: how far the import is').pluck().get());
 const view = () => ({ app: process.env.CHESSLAB_EDITION === 'app', name: playerName(), names: playerNames(), import: historyStatus(), analysed: analysed(), starter: starterLeft() });
 
 async function look(name: string): Promise<{ name: string; ratings: { rapid: number | null; blitz: number | null; bullet: number | null } } | null> {

@@ -33,7 +33,7 @@ export default function EngineLines({ snap: stream, fen, status, error, hidden, 
   const fresh = !!snap && liveKey(snap.fen) === liveKey(fen);
   const lines = fresh && snap && !hidden ? snap.lines.slice(0, count) : [];
   const busy = status === 'waiting' || status === 'searching';
-  let head = hidden ? 'Engine' : liveSourceText(fresh ? snap : null, status);
+  let head = hidden ? 'Engine' : liveSourceText(fresh && status !== 'preempted' ? snap : null, status);
   if (!hidden && busy && fresh && snap && snap.depth > 0) head += ', searching';
   return (
     <div className={`elines${hidden ? ' hidden' : ''}`} data-testid="engine-lines" data-depth={fresh && snap ? snap.depth : 0}>
@@ -41,7 +41,7 @@ export default function EngineLines({ snap: stream, fen, status, error, hidden, 
         <span className="elines-src">{head}</span>
         {!hidden && busy && <span className="elines-pulse" aria-hidden="true" />}
         {!hidden && status === 'preempted' && (
-          <button type="button" className="ghost elines-resume" onClick={onResume} title="Another board took the engine">Resume engine</button>
+          <button type="button" className="ghost elines-resume" onClick={onResume} title="Another board took the engine">Use it here</button>
         )}
         {!hidden && status === 'paused' && <span className="elines-note">paused while the page is hidden</span>}
         {extra && <span className="elines-extra">{extra}</span>}
@@ -52,7 +52,7 @@ export default function EngineLines({ snap: stream, fen, status, error, hidden, 
         <p className="elines-empty">{error ?? 'The engine failed.'} <button type="button" className="ghost elines-resume" onClick={onResume}>Try again</button></p>
       ) : fresh && snap?.terminal ? (
         <p className="elines-empty">{snap.terminal === 'checkmate' ? `Checkmate, ${(snap.cpWhite ?? 0) > 0 ? 'White' : 'Black'} wins.` : TERMINAL_TEXT[snap.terminal] ?? 'Game over.'}</p>
-      ) : lines.length === 0 ? (
+      ) : lines.length === 0 ? status !== 'preempted' && (
         <p className="elines-empty">{status === 'off' ? 'The engine is off.' : 'Stockfish is looking at this position.'}</p>
       ) : (
         <ol className="elines-list">

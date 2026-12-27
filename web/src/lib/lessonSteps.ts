@@ -1,3 +1,4 @@
+import type { LessonShape } from '../../../shared/lessonShape';
 import type { CourseExercise, CourseGame, CourseLesson } from '../../../shared/types';
 import type { EngineNote, OpenSource, ProseBlock, ProvenanceKind } from '../../../shared/provenance';
 
@@ -33,7 +34,9 @@ export interface LineStep extends StepBase { kind: 'line'; fen: string; sans: st
 export interface GameStep extends StepBase { kind: 'game'; gameId: string; game: CourseGame | null }
 export interface ExerciseStep extends StepBase { kind: 'exercise'; index: number; of: number; exercise: CourseExercise; intro: string | null }
 export interface WrapStep extends StepBase { kind: 'wrap' }
-export type LessonStep = TextStep | DiagramStep | LineStep | GameStep | ExerciseStep | WrapStep;
+
+export interface ShapeStep extends StepBase { kind: 'picture' | 'ideas' | 'plans' | 'reads' | 'change' | 'model' | 'playon' | 'mine'; shape: LessonShape }
+export type LessonStep = TextStep | DiagramStep | LineStep | GameStep | ExerciseStep | WrapStep | ShapeStep;
 export type StepKind = LessonStep['kind'];
 
 export const words = (s: string): number => (s.trim() ? s.trim().split(/\s+/).length : 0);
@@ -165,7 +168,8 @@ function creditOf(b: ProseBlock): StepCredit {
   return c;
 }
 
-export function lessonSteps(lesson: Pick<CourseLesson, 'id' | 'blocks' | 'content' | 'games' | 'exercises'>): LessonStep[] {
+export function lessonSteps(lesson: Pick<CourseLesson, 'id' | 'blocks' | 'content' | 'games' | 'exercises' | 'shape'>): LessonStep[] {
+  if (lesson.shape) return shapeSteps(lesson.shape, lesson.exercises);
   const blocks: ProseBlock[] = lesson.blocks?.length
     ? lesson.blocks
     : [{ id: 'content', kind: 'model', md: lesson.content ?? '' }];
@@ -250,6 +254,29 @@ export function lessonSteps(lesson: Pick<CourseLesson, 'id' | 'blocks' | 'conten
   return steps;
 }
 
+function shapeSteps(shape: LessonShape, exercises: CourseExercise[]): LessonStep[] {
+  const part = (kind: ShapeStep['kind']): ShapeStep => ({ kind, key: kind, shape, credit: null, asides: [] });
+  return [
+    part('picture'), part('ideas'), ...(shape.reads?.length ? [part('reads')] : []), ...(shape.structure ? [part('plans')] : []), part('change'), part('model'),
+    ...exercises.map((exercise, index): ExerciseStep => ({ kind: 'exercise', key: `exercise-${index}`, index, of: exercises.length, exercise, intro: null, credit: null, asides: [] })),
+    part('playon'), ...(shape.structure ? [part('mine')] : []),
+    { kind: 'wrap', key: 'wrap', credit: null, asides: [] },
+  ];
+}
+
+export function boardOf(steps: readonly LessonStep[], at: number): { fen: string; side: 'white' | 'black' } | null {
+  const turn = (fen: string) => (fen.split(' ')[1] === 'b' ? 'black' as const : 'white' as const);
+  const own = (s: LessonStep): { fen: string; side: 'white' | 'black' } | null => {
+    if (s.kind === 'exercise') return { fen: s.exercise.fen, side: turn(s.exercise.fen) };
+    if ((s.kind === 'diagram' || s.kind === 'line') && s.fen) return { fen: s.fen, side: turn(s.fen) };
+    if ('shape' in s) return { fen: s.shape.picture.fen, side: s.shape.side };
+    return null;
+  };
+  for (let i = Math.min(at, steps.length - 1); i >= 0; i--) { const b = own(steps[i]); if (b) return b; }
+  for (let i = at + 1; i < steps.length; i++) { const b = own(steps[i]); if (b) return b; }
+  return null;
+}
+
 export function resumeStep(stored: unknown, total: number, lessonDone = false): number {
   if (total <= 0) return 0;
   const n = typeof stored === 'number' && Number.isInteger(stored) && stored >= 0 ? stored : 0;
@@ -259,14 +286,15 @@ export function resumeStep(stored: unknown, total: number, lessonDone = false): 
 
 export function canContinue(step: LessonStep | undefined, tried: ReadonlySet<string>): boolean {
   if (!step || step.kind === 'wrap') return false;
-  return step.kind !== 'exercise' || tried.has(step.key);
+  const asks = step.kind === 'exercise' || step.kind === 'reads' || (step.kind === 'picture' && !!step.shape.picture.ask);
+  return !asks || tried.has(step.key);
 }
 
 export function lineMovesVisible(reached: number): boolean {
   return reached > 0;
 }
 
-export const OWNS_ARROWS: ReadonlySet<StepKind> = new Set<StepKind>(['game', 'line']);
+export const OWNS_ARROWS: ReadonlySet<StepKind> = new Set<StepKind>(['game', 'line', 'model', 'exercise', 'picture', 'ideas', 'plans', 'reads', 'change', 'mine']);
 
 export interface KeyLike { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; target?: { tagName?: string; isContentEditable?: boolean; type?: string } | null }
 
@@ -298,6 +326,12 @@ export function mergeOutcome(was: ExerciseOutcome | undefined, next: ExerciseOut
 
 export interface CoveredItem { step: number; label: string; detail: string }
 
+export function stillOpen(steps: readonly LessonStep[], outcome: Record<string, ExerciseOutcome>): { of: number; solved: number; open: Array<{ step: number; label: string }> } {
+  const ex = steps.flatMap((s, i) => (s.kind === 'exercise' ? [{ step: i, label: `Position ${s.index + 1}`, ok: outcome[s.key] === 'solved', open: !outcome[s.key] || outcome[s.key] === 'tried' }] : []));
+  const play = steps.flatMap((s, i) => (s.kind === 'playon' && outcome[s.key] !== 'solved' ? [{ step: i, label: 'Play it on' }] : []));
+  return { of: ex.length, solved: ex.filter((x) => x.ok).length, open: [...ex.filter((x) => x.open).map(({ step, label }) => ({ step, label })), ...play] };
+}
+
 export function coveredItems(steps: LessonStep[], outcome: Record<string, ExerciseOutcome> = {}): CoveredItem[] {
   const out: CoveredItem[] = [];
   const reading = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.kind === 'text' || s.kind === 'diagram' || s.kind === 'line');
@@ -316,6 +350,15 @@ export function coveredItems(steps: LessonStep[], outcome: Record<string, Exerci
     const year = (g?.date ?? '').slice(0, 4).replace(/\?/g, '');
     out.push({ step: i, label: 'Master game', detail: g ? `${g.white} vs ${g.black}${year ? `, ${year}` : ''}` : `game ${s.gameId}` });
   });
+
+  const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  steps.forEach((s, i) => {
+    if (!('shape' in s)) return;
+    if (s.kind === 'ideas') out.push({ step: 0, label: 'The picture and the idea', detail: many(s.shape.ideas.length, 'idea') });
+    if (s.kind === 'reads') out.push({ step: i, label: 'Read it yourself', detail: `${s.shape.reads!.length} positions` });
+    if (s.kind === 'plans') out.push({ step: i, label: 'The plans', detail: `${s.shape.plans.white.length} for White, ${s.shape.plans.black.length} for Black` });
+    if (s.kind === 'model') out.push({ step: i, label: 'One whole game', detail: many(s.shape.model.stops.length, 'move') + ' to find' });
+  });
   const ex = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.kind === 'exercise');
   if (ex.length) {
     const solved = ex.filter(({ s }) => outcome[s.key] === 'solved').length;
@@ -324,5 +367,9 @@ export function coveredItems(steps: LessonStep[], outcome: Record<string, Exerci
     if (shown) bits.push(`${shown} shown`);
     out.push({ step: ex[0].i, label: 'Practice', detail: bits.join(' · ') });
   }
+  steps.forEach((s, i) => {
+    if (s.kind === 'playon') out.push({ step: i, label: 'Play it on', detail: outcome[s.key] === 'solved' ? 'You kept the advantage' : outcome[s.key] ? 'Tried' : 'Not played yet' });
+    if (s.kind === 'mine') out.push({ step: i, label: 'Your games', detail: 'The same pawns in your own games' });
+  });
   return out;
 }

@@ -9,8 +9,8 @@ import { getConfig } from '../config';
 import { bookMoves } from './classify';
 import { labelInputs, type GameRatings, type ProbeFacts } from './labelGame';
 import {
-  judgedIndexes, settleIndexes, settleUnits, secondNumber, sketchUnits, stageSteps, steady, unitNodes,
-  type Found, type Pass, type Plan, type PlanGame, type Unit,
+  confirmUnits, contested, judgedIndexes, refuted, settleIndexes, settleUnits, secondNumber, sketchUnits, stageSteps, steady, unitNodes,
+  type Found, type Plan, type PlanGame, type Unit,
 } from './plan';
 import { UnitQueue } from './queue';
 import { expectedPoints, ratingOr } from '../../shared/parity/expected';
@@ -79,7 +79,7 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new AbortError('analysis aborted');
 }
 
-const RANK = { sketch: 0, settle: 1, threat: 2 } as const;
+const RANK = { sketch: 0, settle: 1, confirm: 2, threat: 3 } as const;
 
 const PUT_DOWN = Symbol('put down');
 
@@ -111,6 +111,8 @@ export class GameSearch {
   private readonly told = new Map<string, number>();
   private sketching: number;
   private settling = 0;
+
+  private confirming: number | null = null;
   private readonly ratings: GameRatings;
   private readonly book: boolean[];
 
@@ -187,12 +189,24 @@ export class GameSearch {
         seen.set(step.index, f);
         if (step.discard || n <= (this.told.get(unit.key) ?? 0)) continue;
         this.told.set(unit.key, n);
-        this.note(unit.pass as 'sketch' | 'settle', step.index, f, unit.pass === 'settle' && stage >= plan.rounds.length);
+        if (unit.pass !== 'confirm') this.note(unit.pass, step.index, f, unit.pass === 'settle' && stage >= plan.rounds.length);
       }
       if (unit.pass === 'settle' && stage === plan.rounds.length - 1) this.settledBut(unit, seen);
     }
+    if (unit.pass === 'confirm') this.weigh(unit, seen);
     this.finished(unit);
     return true;
+  }
+
+  private weigh(unit: Unit, seen: ReadonlyMap<number, Found & Searched>): void {
+    const { plan } = this.how, first = (i: number) => this.deepest(i);
+    const cleared = refuted(unit.own, this.game, first, (i) => seen.get(i) ?? first(i));
+    for (const i of cleared) {
+      const old = first(i), f = seen.get(i)!, cp = Math.round((1 - plan.confirmWeight) * old.cp + plan.confirmWeight * f.cp);
+
+      const cp2 = old.cp2 === null ? null : worse(this.sideAt(i), cp, secondNumber(cp, old.cp, old.cp2));
+      this.note('confirm', i, { ...f, cp, cp2, nodes: old.nodes + f.nodes });
+    }
   }
 
   private settledBut(unit: Unit, seen: ReadonlyMap<number, Found>): void {
@@ -201,15 +215,15 @@ export class GameSearch {
     this.stage('settle');
   }
 
-  private note(pass: 'sketch' | 'settle', index: number, f: Found & Searched, last = false): void {
+  private note(pass: 'sketch' | 'settle' | 'confirm', index: number, f: Found & Searched, last = false): void {
     if (pass === 'sketch') this.numbered++;
-    this.found[pass][index] = f;
+    this.found[pass === 'sketch' ? 'sketch' : 'settle'][index] = f;
     this.tell(pass, index, f);
     if (last) this.sure.add(index);
     if (pass !== 'sketch') this.stage('settle');
   }
 
-  private tell(pass: 'sketch' | 'settle', index: number, f: Found): void {
+  private tell(pass: 'sketch' | 'settle' | 'confirm', index: number, f: Found): void {
     if (!this.how.onProgress) return;
     this.share = Math.max(this.share, Math.min(1, this.nodesDone / (this.nodesPlanned || 1)));
     try {
@@ -224,7 +238,12 @@ export class GameSearch {
     if (unit.pass === 'threat') { this.asking!.delete(unit.own[0] + 1); this.stage('settle'); return; }
     if (unit.pass === 'settle') {
       for (const i of unit.own) this.sure.add(i);
-      if (--this.settling === 0) this.askAbout();
+      if (--this.settling === 0) this.lookAgain();
+      this.stage('settle');
+      return;
+    }
+    if (unit.pass === 'confirm') {
+      if (--this.confirming! === 0) this.askAbout();
       this.stage('settle');
       return;
     }
@@ -237,7 +256,15 @@ export class GameSearch {
     this.stage('sketch');
     this.settling = settle.length;
     this.queue.add(settle, RANK.settle);
-    if (!settle.length) this.askAbout();
+    if (!settle.length) this.lookAgain();
+  }
+
+  private lookAgain(): void {
+    const units = confirmUnits(contested(this.game, (i) => this.deepest(i), this.how.plan), this.game.pos);
+    this.confirming = units.length;
+    this.nodesPlanned = this.nodesDone + units.reduce((n, u) => n + unitNodes(u, this.how.plan), 0);
+    this.queue.add(units, RANK.confirm);
+    if (!units.length) this.askAbout();
   }
 
   private labelled(): Array<{ m: LabelMove; l: LabelledMove; want: 'offer' | 'tricky' | null }> {
@@ -288,7 +315,9 @@ export class GameSearch {
   probes(): ReadonlyMap<number, ProbeFacts> { return this.facts; }
 
   private open(): number[] {
-    return this.asking ? [...this.asking] : this.labelled().filter((x) => x.want !== null).map((x) => x.l.ply);
+    if (this.asking) return [...this.asking];
+    const weak = this.confirming === 0 ? [] : contested(this.game, (i) => this.deepest(i), this.how.plan).map((m) => m + 1);
+    return [...new Set([...weak, ...this.labelled().filter((x) => x.want !== null).map((x) => x.l.ply)])];
   }
 
   private stage(pass: 'sketch' | 'settle'): void {

@@ -1,3 +1,4 @@
+import type { LessonShape, Proof, Reading, Say } from './lessonShape';
 import type { ModeNumbers } from './modes';
 import type { ProseBlock, OpenSource } from './provenance';
 
@@ -7,13 +8,6 @@ export type Phase = 'opening' | 'middlegame' | 'endgame';
 export type Severity = 'inaccuracy' | 'mistake' | 'blunder';
 export type Track = 'standard' | 'blind' | 'visualization';
 
-export const MOTIFS = [
-  'fork', 'pin', 'skewer', 'discoveredAttack', 'hangingPiece', 'trappedPiece',
-  'mate', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'promotion',
-  'deflection', 'attraction', 'sacrifice', 'defensiveMove', 'quietMove',
-  'endgame', 'rookEndgame', 'pawnEndgame', 'queenEndgame', 'queenRookEndgame', 'bishopEndgame', 'knightEndgame',
-  'opening', 'middlegame', 'advantage', 'crushing', 'exposedKing', 'kingsideAttack',
-] as const;
 export type Motif = string;
 
 export interface Puzzle {
@@ -61,23 +55,7 @@ export interface Mistake {
   bestLine: string[];
 }
 
-export interface ThemeSkill {
-  theme: string;
-  alpha: number;
-  beta: number;
-  elo: number;
-  eloRd: number;
-  attempts: number;
-  updated: number;
-}
-
 export interface Glicko { rating: number; rd: number; vol: number; games: number; }
-
-export interface CoachConfig {
-  color: Color;
-  targetThemes: string[];
-  engineElo: number;
-}
 
 export interface EngineEval {
   cp: number | null;
@@ -134,6 +112,13 @@ export interface CourseLesson {
 
   rule?: string;
 
+  words?: string;
+
+  shape?: LessonShape;
+
+  practise?: string[];
+  reading?: Reading[];
+
   build?: { manifest: string; at?: string; [k: string]: unknown };
 }
 
@@ -158,10 +143,18 @@ export interface CourseExercise {
 
   source?: 'puzzle' | 'mistake' | 'master' | 'authored' | 'book';
   sourceRef?: string;
+
+  gameName?: string;
   rating?: number;
   themes?: string[];
 
   explanation?: string;
+
+  why?: Say[];
+
+  asked?: Proof[];
+
+  traps?: Array<{ uci: string; say: Say }>;
 
   drill?: 'line';
 }

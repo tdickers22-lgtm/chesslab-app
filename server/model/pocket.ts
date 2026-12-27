@@ -10,7 +10,7 @@ import { pickStandardBatch } from './selection';
 import { packCards, doseStatus, reviewsToday, reviewCard, REVIEW_DOSE, newPerDay, type SrsCardRow } from './srs';
 import { withDrillLines } from './drilline';
 import { judge as judgeMove } from '../judge';
-import { currentRapidRating } from './session/context';
+import { currentRapidRating } from './points';
 import type { Judgement } from '../../shared/types';
 import { ingestSegments } from './study';
 import type { StudyItemOut } from '../../shared/study';
@@ -238,7 +238,6 @@ function syncAttempt(a: SyncAttemptIn, device: string, now: number): AttemptOut 
     const res = recordAttempt({
       track: 'standard', puzzle: loaded.puzzle, success, timeMs: clampMs(a.timeMs), solvePlies: loaded.solvePlies,
       clientId, verified: true, probe: item.probe === 1, ts,
-
     });
     return {
       clientId, status: res.duplicate ? 'duplicate' : 'ok', puzzleId, success, ts,

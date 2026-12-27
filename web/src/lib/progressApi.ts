@@ -16,15 +16,10 @@ export function clearProgressCache(): void { cache.clear(); }
 
 export interface ProgressReport {
   headline: string;
-  accuracyDelta: number | null;
-  improving: number;
-  worsening: number;
-  trackedThemes: number;
   accuracyByWeek: Array<{ week: string; avg: number; games: number }>;
   blundersPerGame: Array<{ week: string; games: number; blundersPerGame: number }>;
   phaseTrend: Array<{ phase: Phase; points: Array<{ week: string; rate: number }> }>;
   themeTrajectory: ThemeTrajectory[];
-  puzzleRatingByDay: Array<{ day: string; rating: number }>;
   totals: { analyzedGames: number; weeks: number };
 }
 export type Phase = 'opening' | 'middlegame' | 'endgame';
@@ -75,128 +70,10 @@ export interface SnapBlunder {
   color: 'white' | 'black'; timeClass: string; opponent: string | null; playedOn: string | null;
 }
 
-export type Verdict = 'improving' | 'flat' | 'worsening' | 'insufficient';
-export interface TrendSeries { points: Array<{ week: string; value: number }>; current: number | null; delta: number | null }
-export interface TransferScorecard {
-  generatedAt: number;
-  weeks: string[];
-  headline: string;
-  note: string;
-  overall: { rapid: TrendSeries; puzzle: TrendSeries; blunders: TrendSeries };
-  themes: Array<{
-    theme: string; attempts: number; occurrences: number; dose: number[]; rate: (number | null)[];
-    verdict: Verdict; reason: string; r: number | null; pairs: number; effectPer10: number | null;
-    olderRate: number | null; recentRate: number | null;
-  }>;
-  unmeasured: Array<{ theme: string; attempts: number }>;
-  totals: { attempts: number; analyzedGames: number; userMoves: number; weeks: number };
-}
-
-export interface ValueLeak {
-  leak: string; L: number; se: number; x: number;
-  state?: string; phase?: string;
-  sigmaLead?: number | null; gamesUntilVerdict?: number | null; measuredGames?: number;
-}
-
-export interface IprBand { rating: number; lo: number; hi: number; n?: number }
-
-export type IprPayload =
-  | { available: false; reason?: string }
-  | {
-    available?: true;
-    rating: number; lo: number; hi: number; n: number;
-    window?: number | string | { games?: number; timeClass?: string };
-    scale?: string;
-    phases?: Array<IprBand & { phase: string }> | Record<string, IprBand | null>;
-    timePressure?: IprBand | null;
-    series?: Array<IprBand & { t?: number | string; ts?: number; date?: string; end?: number | string }>;
-  };
-
-export interface IprRow { label: string; text: string }
-export interface IprView {
-  headline: string;
-  rows: IprRow[];
-
-  note: string | null;
-}
-
-const r0 = (n: number) => Math.round(n);
-const isBand = (b: unknown): b is IprBand =>
-  !!b && typeof b === 'object' && [(b as IprBand).rating, (b as IprBand).lo, (b as IprBand).hi].every((v) => typeof v === 'number' && Number.isFinite(v));
-const bandText = (b: IprBand) => `${r0(b.rating)} (90% band ${r0(b.lo)} to ${r0(b.hi)})${typeof b.n === 'number' ? `, ${b.n} ${b.n === 1 ? 'move' : 'moves'}` : ''}`;
-
-function windowText(w: unknown): string {
-  if (typeof w === 'string' && w.trim()) return w.trim();
-  if (typeof w === 'number' && w > 0) return `last ${w} rapid games`;
-  if (w && typeof w === 'object') {
-    const o = w as { games?: number; timeClass?: string };
-    if (typeof o.games === 'number') return `last ${o.games} ${o.timeClass ?? 'rapid'} games`;
-  }
-  return 'last 50 rapid games';
-}
-
-function scaleText(s: unknown): string {
-  const t = typeof s === 'string' && s.trim() ? s.trim() : 'chess.com rapid';
-  return /scale$/i.test(t) ? t : `${t} scale`;
-}
-
-const PHASE_LABEL: Record<string, string> = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' };
-
-function seriesWhen(p: { t?: number | string; ts?: number; date?: string; end?: number | string }): string | null {
-  const raw = p.date ?? p.end ?? p.t ?? p.ts;
-  if (raw === undefined || raw === null) return null;
-  const day = typeof raw === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw) : null;
-  const ms = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime()
-    : typeof raw === 'number' ? (raw < 1e12 ? raw * 1000 : raw) : Date.parse(raw);
-  if (!Number.isFinite(ms)) return typeof raw === 'string' ? raw : null;
-  return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-export function iprView(raw: unknown): IprView | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const p = raw as Record<string, unknown>;
-  if (p.available === false || !isBand(p)) return null;
-  const n = typeof p.n === 'number' ? p.n : null;
-  const headline = `Move quality, ${windowText(p.window)}: ${r0(p.rating as number)} (90% band ${r0(p.lo as number)} to ${r0(p.hi as number)}), ${scaleText(p.scale)}${n !== null ? `, ${n} ${n === 1 ? 'game' : 'games'}` : ''}${typeof p.asOf==='string'?`, games through ${p.asOf.slice(0,10)}`:''}`;
-
-  const rows: IprRow[] = [];
-  const phases = p.phases;
-  const phaseList: Array<[string, unknown]> = Array.isArray(phases)
-    ? phases.map((x) => [String((x as { phase?: string }).phase ?? ''), x])
-    : phases && typeof phases === 'object' ? Object.entries(phases as Record<string, unknown>) : [];
-  for (const key of ['opening', 'middlegame', 'endgame']) {
-    const hit = phaseList.find(([k]) => k === key);
-    if (hit && isBand(hit[1])) rows.push({ label: PHASE_LABEL[key], text: bandText(hit[1]) });
-  }
-  if (isBand(p.timePressure)) rows.push({ label: 'Under 60 s on the clock', text: bandText(p.timePressure) });
-
-  let note: string | null = null;
-  const series = Array.isArray(p.series) ? (p.series as unknown[]).filter(isBand) as Array<IprBand & Record<string, unknown>> : [];
-  if (series.length >= 2) {
-    const first = series[0];
-    const last = series[series.length - 1];
-    const up = last.lo > first.hi;
-    const down = last.hi < first.lo;
-    if (up || down) {
-      const when = seriesWhen(first as Parameters<typeof seriesWhen>[0]);
-      const by = r0(Math.abs(last.rating - first.rating));
-      note = `${up ? 'Up' : 'Down'} ${by} since ${when ?? 'the first window'}, the estimated bands do not overlap.`;
-    }
-  }
-  return { headline, rows, note };
-}
-
-export function iprMounted(features: unknown): boolean {
-  const list = (features as { features?: Array<{ name?: string; file?: string; mounted?: boolean; error?: string | null }> })?.features;
-  if (!Array.isArray(list)) return false;
-  return list.some((f) => (f.name === 'ipr' || f.file === 'ipr.feature.ts') && f.mounted !== false && !f.error);
-}
-
-export async function fetchIpr(): Promise<IprView | null> {
-  const features = await cachedGet<unknown>('/features').catch(() => null);
-  if (!iprMounted(features)) return null;
-  const raw = await cachedGet<unknown>('/ipr').catch(() => null);
-  return iprView(raw);
+export function changeIn(points: ReadonlyArray<{ ts: number; rating: number }>, days?: number, now = Date.now()): number | null {
+  if (points.length < 2) return null;
+  const from = days ? now - days * 86_400_000 : -Infinity, first = points.findIndex((p) => p.ts >= from), last = points[points.length - 1];
+  return first < 0 ? null : last.rating - points[Math.max(0, first - 1)].rating;
 }
 
 export function plain(text: string | null | undefined): string {
@@ -235,15 +112,33 @@ export function bucketDate(b: string): Date {
   return new Date(week1Monday + (w - 1) * 7 * 86_400_000);
 }
 
-export function monthTicks(buckets: string[]): Array<{ i: number; label: string }> {
-  const out: Array<{ i: number; label: string }> = [];
+export interface WeekRate { week: string; value: number; games: number }
+
+export function smooth(weeks: readonly WeekRate[], most = 52): WeekRate[] {
+  if (weeks.length <= most) return [...weeks];
+  const by = new Map<string, WeekRate & { sum: number }>();
+  for (const w of weeks) {
+    const d = bucketDate(w.week), key = `${d.getFullYear()}-${d.getMonth()}`, m = by.get(key) ?? { week: w.week, value: 0, games: 0, sum: 0 };
+    m.sum += w.value * w.games; m.games += w.games; m.value = m.games ? m.sum / m.games : 0;
+    by.set(key, m);
+  }
+  return [...by.values()].map(({ sum: _, ...m }) => m);
+}
+
+export function monthTicks(buckets: string[], most = 8): Array<{ i: number; label: string }> {
+  const all = everyMonth(buckets);
+  for (const step of [1, 3, 6]) { const some = all.filter((t) => t.month % step === 0); if (some.length <= most) return some; }
+  return all.filter((t) => t.month === 0);
+}
+function everyMonth(buckets: string[]): Array<{ i: number; label: string; month: number }> {
+  const out: Array<{ i: number; label: string; month: number }> = [];
   let prev = '';
   buckets.forEach((b, i) => {
     const d = bucketDate(b);
     const key = `${d.getFullYear()}-${d.getMonth()}`;
     if (key === prev) return;
     const month = d.toLocaleString('en', { month: 'short' });
-    out.push({ i, label: d.getMonth() === 0 ? `${month} '${String(d.getFullYear()).slice(2)}` : month });
+    out.push({ i, month: d.getMonth(), label: d.getMonth() === 0 ? `${month} '${String(d.getFullYear()).slice(2)}` : month });
     prev = key;
   });
   return out;

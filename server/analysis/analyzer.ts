@@ -3,8 +3,8 @@ import type { Statement } from 'better-sqlite3';
 import { db } from '../db/index';
 import { analysisPool, type WithPool } from '../engine/pool';
 import { slot } from '../engine/slot';
-import { phaseOf, endgameTheme } from './phase';
-import { classifyLine } from './motifs';
+import { phaseOf } from './phase';
+import { motifsOf } from './mistakes';
 import { labelGame, ratingsOf, storeLabels, storeProbes } from './labels';
 import { storedAccuracy } from './report';
 import { PLAN, PLAN_ID, type Plan } from './plan';
@@ -129,21 +129,17 @@ export async function analyzeGame(game: Pick<GameRow, 'id' | 'pgn' | 'color'>, o
 
       const p = plies[i];
       const phase = phaseOf(p.fen, p.ply);
-      const motifSet = new Set<string>();
 
-      for (const m of classifyLine(p.fen, evals[i].pv, 8, { mate: evals[i].mate })) motifSet.add(m);
-
-      if (i + 1 < plies.length) for (const m of classifyLine(plies[i + 1].fen, evals[i + 1].pv, 8, { mate: evals[i + 1].mate })) motifSet.add(`allowed:${m}`);
-      else if (finalEval) for (const m of classifyLine(finalChess.fen(), finalEval.pv, 8, { mate: finalEval.mate })) motifSet.add(`allowed:${m}`);
-      const eg = endgameTheme(p.fen);
-      if (eg) motifSet.add(eg);
+      const next = i + 1 < plies.length ? { fen: plies[i + 1].fen, pv: evals[i + 1].pv, mate: evals[i + 1].mate }
+        : finalEval ? { fen: finalChess.fen(), pv: finalEval.pv, mate: finalEval.mate } : null;
+      const motifs = motifsOf(p.fen, evals[i], next);
 
       const id = before.get(p.ply) ?? null;
       if (id !== null) { kept.add(p.ply); dropMistake.run(id); }
       insertMistake.run(
         id, game.id, p.ply, p.fen, p.moveUci, evals[i].best,
         Math.round(cpBefore), Math.round(cpAfter), Math.round(cpLoss),
-        severity, phase, JSON.stringify([...motifSet]), JSON.stringify(evals[i].pv.slice(0, 10)), JSON.stringify((i + 1 < plies.length ? evals[i + 1].pv : finalEval?.pv ?? []).slice(0, 16)),
+        severity, phase, JSON.stringify(motifs), JSON.stringify(evals[i].pv.slice(0, 10)), JSON.stringify((i + 1 < plies.length ? evals[i + 1].pv : finalEval?.pv ?? []).slice(0, 16)),
       );
     }
     for (const [ply, id] of before) if (!kept.has(ply)) noMistake.run(id);

@@ -1,4 +1,3 @@
-import { SITE } from '../../../shared/where';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { OTHER_ROWS, PREF_SECTIONS, isPrefKey, settingRows } from '../../../shared/prefs';

@@ -1,4 +1,6 @@
-export const STUDY_TZ = 'America/Toronto';
+import edition from './edition.json';
+
+export const STUDY_TZ = edition.absent.length ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' : 'America/Toronto';
 
 export const STUDY_MODES = [
   'puzzles', 'rush', 'blind', 'vision', 'drill', 'woodpecker', 'safecheck', 'deepcalc', 'endgames',
@@ -42,7 +44,6 @@ export const THINKING_MODES: ReadonlySet<StudyMode> = new Set<StudyMode>(
    'chances', 'defend', 'tactic', 'guess', 'voice']);
 
 export type StudyDevice = 'mac' | 'phone-full' | 'phone-pocket' | 'web';
-export const STUDY_DEVICES: readonly StudyDevice[] = ['mac', 'phone-full', 'phone-pocket', 'web'];
 export const DEVICE_LABEL: Record<StudyDevice | 'unknown', string> = {
   mac: 'Mac', 'phone-full': 'Phone', 'phone-pocket': 'Phone, Pocket', web: 'Other browser', unknown: 'Not known',
 };
@@ -109,15 +110,8 @@ export interface StudySegmentIn {
   end: number;
 }
 
-export interface StudySegmentsBody {
-  device: StudyDevice | string;
-  sim?: boolean;
-  segments: StudySegmentIn[];
-}
-
 export type StudyItemStatus = 'ok' | 'duplicate' | 'rejected' | 'error';
 export interface StudyItemOut { clientId: string; status: StudyItemStatus; error?: string; start?: number; end?: number }
-export interface StudySegmentsResponse { serverTime: number; results: StudyItemOut[] }
 
 export interface StudySplit { trackedMs: number; estimatedMs: number }
 export type StudyRange = '7d' | '30d' | '90d' | 'all';

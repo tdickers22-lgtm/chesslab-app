@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { lessonUrl } from '../../../../shared/courseModules';
+import { hasPage } from '../../../../shared/routes';
 import type { CourseLesson } from '../../../../shared/types';
 import {
-  canContinue, clickKeepsFocusOff, coveredItems, lessonSteps, mergeOutcome, resumeStep, stepKeyAction,
+  boardOf, canContinue, clickKeepsFocusOff, lessonSteps, mergeOutcome, resumeStep, stepKeyAction,
   type ExerciseOutcome, type LessonStep,
 } from '../../lib/lessonSteps';
 import Markdown from './Markdown';
 import StepCredit from './StepCredit';
-import { LessonFrame } from './StepSplit';
+import Board from '../../components/Board';
+import StepSplit, { LessonFrame } from './StepSplit';
+import { ModelStep, PictureStep, PlansStep, ReadsStep, SaysStep } from './ShapeSteps';
+import MineStep, { MineLine } from './MineStep';
+import type { Back } from './PawnLessons';
+import Wrap from './Wrap';
 import { Button, ButtonLink } from '../../ui/Button';
-import { Row, Rows } from '../../ui/Row';
+import { keep, kept } from './kept';
 import { usePageBar } from '../../ui/Page';
-import { themeName } from '../../../../shared/puzzleThemes';
+import { usePhone } from '../../lib/usePhone';
+import { marksOf, sentence } from './show';
+import PlayoutBoard from '../../components/PlayoutBoard';
 import { ExercisePlayer, GameViewer, LineViewer, StudyDiagram } from './LessonBoards';
 
 export interface LessonStepperProps {
@@ -28,6 +36,8 @@ export interface LessonStepperProps {
   initialStep: unknown;
   done: boolean;
   allDone: boolean;
+
+  exam: boolean;
   saving: boolean;
   saveError: string;
   bookmarkError: boolean;
@@ -44,11 +54,12 @@ export interface LessonStepperProps {
 }
 
 const KICKER: Record<LessonStep['kind'], string> = {
-  text: 'Reading', diagram: 'Position', line: 'Line', game: 'Master game', exercise: 'Practice', wrap: 'Wrap-up',
+  text: 'Reading', diagram: 'Position', line: 'Line', game: 'Game', exercise: 'Practice', wrap: 'Wrap-up',
+  picture: 'The picture', ideas: 'The idea', plans: 'The plans', reads: 'Read it yourself', change: 'What changes it', model: 'One whole game', playon: 'Play it on', mine: 'Your games',
 };
 
 function stepLabel(s: LessonStep): string {
-  if (s.kind === 'exercise') return `Practice ${s.index + 1} of ${s.of}`;
+  if (s.kind === 'exercise') return `${'why' in s.exercise ? 'Your turn' : 'Practice'} ${s.index + 1} of ${s.of}`;
   if (s.kind === 'game' && s.game) return `${s.game.white} vs ${s.game.black}`;
   return KICKER[s.kind];
 }
@@ -56,32 +67,51 @@ function stepLabel(s: LessonStep): string {
 export default function LessonStepper(p: LessonStepperProps) {
   const { lesson } = p;
   const steps = useMemo(() => lessonSteps(lesson), [lesson]);
-  const [at, setAt] = useState(() => resumeStep(p.initialStep, steps.length, p.done));
+  const navigate = useNavigate(), way = useNavigationType();
+
+  const from = (useLocation().state as { back?: Back } | null)?.back;
+
+  const place = `at.${p.courseId}.${lesson.id}`;
+  const [at, setAt] = useState(() => resumeStep((way === 'POP' ? kept<number>(place) : null) ?? p.initialStep, steps.length, p.done && way !== 'POP'));
   const [furthest, setFurthest] = useState(at);
   const [outcome, setOutcome] = useState<Record<string, ExerciseOutcome>>(() => {
     const out: Record<string, ExerciseOutcome> = {};
     for (const s of steps) if (s.kind === 'exercise' && p.initialOutcome?.[s.exercise.fen]) out[s.key] = p.initialOutcome[s.exercise.fen];
     return out;
   });
-  const stageRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null), phone = usePhone();
   const step = steps[Math.min(at, steps.length - 1)];
   const tried = useMemo(() => new Set(Object.keys(outcome)), [outcome]);
-  const open = canContinue(step, tried);
 
+  const open = canContinue(step, tried) || (at < furthest && step.kind !== 'wrap');
+
+  const tick = useRef({ done: p.done, undone: false, mark: p.onMarkDone });
+  tick.current.done = p.done; tick.current.mark = p.onMarkDone;
   const goTo = useCallback((i: number) => {
     const n = Math.max(0, Math.min(steps.length - 1, i));
     setAt(n);
     setFurthest((f) => Math.max(f, n));
+
+    if (n === steps.length - 1 && n > 0 && !tick.current.done && !tick.current.undone) tick.current.mark(true);
   }, [steps.length]);
-  const next = useCallback(() => { if (canContinue(step, tried)) goTo(at + 1); }, [step, tried, at, goTo]);
+
+  const after = p.pathNext !== undefined ? p.pathNext && { title: p.pathNext.title, go: () => navigate(lessonUrl(p.pathNext!.courseId, p.pathNext!.lessonId)) }
+    : p.nextLessonTitle ? { title: p.nextLessonTitle, go: p.onNextLesson } : null;
+  const leave = useRef(after); leave.current = after;
+
+  const within = useRef<(() => boolean) | null>(null);
+  const next = useCallback(() => { if (open) { if (!within.current?.()) goTo(at + 1); } else if (step.kind === 'wrap' && !p.saving) leave.current?.go(); }, [open, at, goTo, step.kind, p.saving]);
   const back = useCallback(() => goTo(at - 1), [at, goTo]);
 
   const onStep = useRef(p.onStep);
   onStep.current = p.onStep;
+  const opened = useRef(at);
   useEffect(() => {
-    onStep.current(at);
-    stageRef.current?.scrollTo?.({ top: 0 });
-  }, [at]);
+    keep(place, at);
+    if (opened.current !== at) { opened.current = -1; onStep.current(at); }
+
+    for (const el of [stageRef.current, stageRef.current?.closest('main')]) el?.scrollTo?.({ top: 0 });
+  }, [at, place]);
 
   const keyState = useRef({ next, back, kind: step?.kind });
   keyState.current = { next, back, kind: step?.kind };
@@ -91,6 +121,8 @@ export default function LessonStepper(p: LessonStepperProps) {
       const action = stepKeyAction({ key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, target: e.target as HTMLElement | null }, keyState.current.kind);
       if (!action) return;
       e.preventDefault();
+
+      if (e.repeat) return;
       if (action === 'next') keyState.current.next(); else keyState.current.back();
     };
     window.addEventListener('keydown', onKey);
@@ -120,8 +152,9 @@ export default function LessonStepper(p: LessonStepperProps) {
 
   const hint: { text: string; kbd?: boolean } = p.bookmarkError ? { text: 'Your place could not be saved. The lesson link still works.' }
     : step.kind === 'exercise' && !open ? { text: step.exercise.kind === 'playout' ? 'Make a move first' : 'Make a move, or show the move' }
+    : (step.kind === 'picture' || step.kind === 'reads') && !open ? { text: `${phone ? 'Tap' : 'Click'} a square, or press Show me` }
     : step.kind === 'game' || step.kind === 'line' ? { text: 'Left and right step the moves, Enter continues', kbd: true }
-    : step.kind === 'wrap' ? { text: '' } : { text: 'Enter continues', kbd: true };
+    : step.kind === 'wrap' ? { text: after ? `Next: ${after.title}` : '' } : { text: 'Enter continues', kbd: true };
 
   const keepFocus = (e: MouseEvent) => { if (clickKeepsFocusOff(e.target as Element)) e.preventDefault(); };
 
@@ -129,6 +162,7 @@ export default function LessonStepper(p: LessonStepperProps) {
   const head = (
     <header className="ls-head">
       <div className="ls-where">
+        {from && <Link className="ls-back" to={from.to}>{from.label}</Link>}
         <Link to={p.moduleHref} title={p.moduleTitle}>{p.courseTitle}</Link>
         <span>Lesson {p.lessonIndex + 1} of {p.lessonCount}{p.done ? ', done' : ''}</span>
         <span className="ls-count" aria-live="polite">Step {at + 1} of {steps.length}</span>
@@ -149,18 +183,21 @@ export default function LessonStepper(p: LessonStepperProps) {
         <Button className={`ls-continue${open ? '' : ' locked'}`} onClick={next} disabled={!open}
           title={open ? undefined : 'Make a move, or show the move, first'}>Continue</Button>
       )}
+      {step.kind === 'wrap' && (after
+        ? <Button className="ls-continue ls-next" disabled={p.saving} onClick={after.go}>Next lesson</Button>
+        : <ButtonLink className="ls-continue" to={p.moduleHref}>All lessons</ButtonLink>)}
       {hint.text && <span className={`ls-nav-hint${hint.kbd ? ' keys' : ''}`} role={p.bookmarkError ? 'status' : undefined}>{hint.text}</span>}
     </nav>
   );
-  const read = (children: ReactNode, cls = '') => (
-    <div className="ls-textstep">
-      <div className="ls-scroll">{head}<div className={`ls-read${cls}`}>{children}</div></div>
-      {nav}
-    </div>
+
+  const near = boardOf(steps, at);
+  const read = (children: ReactNode, cls = '') => near && (
+    <StepSplit look={near} board={<Board fen={near.fen} orientation={near.side} />}><div className={`ls-read${cls}`}>{children}</div></StepSplit>
   );
+  const shape = 'shape' in step ? step.shape : null;
 
   return (
-    <LessonFrame.Provider value={{ head, nav }}>
+    <LessonFrame.Provider value={{ head, nav, onNext: next, onBack: at > 0 ? back : undefined }}>
       <div className="lesson-steps" data-step-kind={step.kind} data-step={at} onMouseDown={keepFocus}>
         <div className="ls-stage" ref={stageRef}>
           {step.kind === 'text' && read(<>
@@ -176,52 +213,30 @@ export default function LessonStepper(p: LessonStepperProps) {
             : read(<><p className="feedback-bad">The game of this step is missing.</p>{credit}</>))}
           {step.kind === 'exercise' && (
             <ExercisePlayer key={`${lesson.id}-${step.key}`} ex={step.exercise} index={step.index} of={step.of} courseId={p.courseId} lessonId={lesson.id}
-              intro={step.intro} onOutcome={(o) => record(step.key, o)}>
+              intro={step.intro} tried={open} onOutcome={(o) => record(step.key, o)}>
               {credit}
             </ExercisePlayer>
           )}
-          {step.kind === 'wrap' && read(<Wrap {...p} steps={steps} outcome={outcome} goTo={goTo} />, ' ls-wrap')}
+          {shape && step.kind === 'picture' && <PictureStep key={step.key} shape={shape} title={lesson.title} seen={at < furthest || tried.has(step.key)} onTried={() => record(step.key, 'tried')} mine={shape.structure && <MineLine courseId={p.courseId} lessonId={lesson.id} structure={shape.structure} />} />}
+          {shape && step.kind === 'ideas' && <SaysStep key={step.key} title="The idea" fen={shape.picture.fen} says={shape.ideas} side={shape.side} show={shape.picture.show} />}
+          {shape && step.kind === 'plans' && <PlansStep key={step.key} shape={shape} courseId={p.courseId} lessonId={lesson.id} />}
+          {shape && step.kind === 'reads' && <ReadsStep key={step.key} reads={shape.reads!} courseId={p.courseId} lessonId={lesson.id} within={within} onTried={() => record(step.key, 'tried')} />}
+          {shape && step.kind === 'change' && <SaysStep key={step.key} title="What changes it" fen={shape.change.fen} says={shape.change.says} side={shape.side} />}
+          {shape && step.kind === 'model' && lesson.games?.[0] && <ModelStep key={step.key} shape={shape} game={lesson.games.find((g) => g.id === shape.model.id) ?? lesson.games[0]} />}
+          {shape && step.kind === 'playon' && (
+            <PlayoutBoard key={step.key} initialFen={shape.playOn.fen} goal="win" target={shape.playOn.target} kicker="Play it on"
+              says={<div className="sh-says">{shape.playOn.says.map((x) => <p key={x.text} className="sh-plain">{sentence(x.text)}</p>)}</div>}
+              end={hasPage('Classics') && <p><Link className="ls-link" to={`/master-games?game=${encodeURIComponent(shape.playOn.game)}`}>See how the game went</Link></p>}
+              onMoved={() => record(step.key, 'tried')} onDone={(ok) => record(step.key, ok ? 'solved' : 'tried')} />
+          )}
+          {shape && step.kind === 'mine' && <MineStep key={step.key} courseId={p.courseId} lessonId={lesson.id} structure={shape.structure!} fallback={near} />}
+          {step.kind === 'wrap' && near && (
+            <StepSplit look={near} board={<Board fen={lesson.shape?.picture.fen ?? near.fen} orientation={lesson.shape?.side ?? near.side} overlays={marksOf(lesson.shape?.picture.show)} />}>
+              <Wrap {...p} steps={steps} outcome={outcome} goTo={goTo} onMarkDone={(d) => { tick.current.undone = !d; p.onMarkDone(d); }} />
+            </StepSplit>
+          )}
         </div>
       </div>
     </LessonFrame.Provider>
-  );
-}
-
-function Wrap(p: LessonStepperProps & { steps: LessonStep[]; outcome: Record<string, ExerciseOutcome>; goTo: (i: number) => void }) {
-  const items = coveredItems(p.steps, p.outcome);
-  const themes = p.lesson.themes ?? [];
-  return (
-    <>
-      <h2>What this lesson covered</h2>
-      <ul className="ls-covered"><Rows>
-        {items.map((it) => (
-          <li key={it.label + it.step}><Row name={it.label} note={it.detail} onClick={() => p.goTo(it.step)} /></li>
-        ))}
-      </Rows></ul>
-      {p.lesson.objectives?.length ? (
-        <>
-          <h3>After this lesson you can</h3>
-          <ul className="ls-objectives">{p.lesson.objectives.map((o, k) => <li key={k}>{o}</li>)}</ul>
-        </>
-      ) : null}
-      {themes.length > 0 && (
-        <p className="ls-drills">Puzzles on this: {themes.map((t, i) => <span key={t}>{i ? ', ' : ''}<Link to={`/puzzles?theme=${t}`}>{themeName(t)}</Link></span>)}</p>
-      )}
-      <div className="ls-complete" aria-live="polite">
-        {p.done
-          ? <p><strong className="reader-saved">Lesson done.</strong> It is saved.</p>
-          : <p>Mark it done when you have worked through the reading and the positions.</p>}
-        {p.saveError && <p role="alert" className="feedback-bad">{p.saveError}</p>}
-        <div className="ls-complete-actions">
-          {!p.done && <Button disabled={p.saving} onClick={() => p.onMarkDone(true)}>{p.saving ? 'Saving' : 'Mark lesson done'}</Button>}
-          {p.pathNext !== undefined
-            ? p.pathNext && <ButtonLink variant={p.done ? 'main' : 'plain'} className="ls-next" to={lessonUrl(p.pathNext.courseId, p.pathNext.lessonId)}>Next: {p.pathNext.title}</ButtonLink>
-            : p.nextLessonTitle && <Button variant={p.done ? 'main' : 'plain'} disabled={p.saving} onClick={p.onNextLesson}>Next lesson</Button>}
-          <ButtonLink variant="quiet" to={p.moduleHref} className="ls-module-link">All lessons</ButtonLink>
-          {p.done && <Button variant="quiet" className="ls-undo" disabled={p.saving} onClick={() => p.onMarkDone(false)}>{p.saving ? 'Saving' : 'Mark not done'}</Button>}
-        </div>
-        {p.allDone && <p>Every lesson of this course is done. The exam is a separate check.</p>}
-      </div>
-    </>
   );
 }

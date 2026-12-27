@@ -10,17 +10,18 @@ import { answerVoiceQuestion } from '../../shared/chess/voiceQuestions';
 import { db } from '../db/index';
 import { sharedPool } from '../engine/pool';
 import { speechAudio, VOICE_DIR } from '../voice/speaker';
+import { openingOf } from '../coach/names';
 
 const router = express.Router();
 
 const saveReview = () => db.prepare(`
   INSERT INTO games (id, end_time, time_class, color, result, result_detail, user_rating,
-    opp_rating, opp_name, ply_count, pgn, source, rated, kind)
-  VALUES (?, ?, 'voice', ?, ?, ?, ?, ?, 'Stockfish', ?, ?, 'voice', 0, 'bot')
+    opp_rating, opp_name, opening_name, ply_count, pgn, source, rated, kind)
+  VALUES (?, ?, 'voice', ?, ?, ?, ?, ?, 'Stockfish', ?, ?, ?, 'voice', 0, 'bot')
   ON CONFLICT(id) DO NOTHING
 `);
 
-router.post('/review', (req, res) => {
+router.post('/review', async (req, res) => {
   const { id, moves, elo, color, result } = req.body ?? {};
   if (typeof id !== 'string' || !/^[a-z0-9-]{8,64}$/i.test(id) || !Array.isArray(moves) ||
       moves.length < 2 || moves.length > MAX_VOICE_PLIES || !moves.every(m => typeof m === 'string' && m.length < 12) ||
@@ -47,7 +48,7 @@ router.post('/review', (req, res) => {
     : outcome === 'loss' ? 'Resigned' : 'Move limit';
   const gameId = `voice-${id}`;
   saveReview().run(gameId, Math.floor(Date.now() / 1000), color === 'w' ? 'white' : 'black', outcome,
-    reason, latest?.user_rating ?? null, elo, moves.length, board.pgn());
+    reason, latest?.user_rating ?? null, elo, await openingOf(board.history()).catch(() => null), moves.length, board.pgn());
   res.json({ id: gameId });
 });
 
