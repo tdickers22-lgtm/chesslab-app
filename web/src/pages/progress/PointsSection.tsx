@@ -221,7 +221,7 @@ export default function PointsSection() {
       <div className="pg-grid2">
         <div className="pg-block">
           <h3 className="pg-block-title">By phase</h3>
-          <div className="pg-hint">Share of the expected score your moves gave away.</div>
+          <div className="pg-hint">Share of the chances your moves gave away.</div>
           <div className="pg-phases">
             {PHASES.map((p) => {
               const r = phase.by[p];
@@ -239,7 +239,7 @@ export default function PointsSection() {
 
         <div className="pg-block">
           <h3 className="pg-block-title">By theme</h3>
-          <div className="pg-hint">Share of the expected score you lose to each tactic. Your puzzle results on it count in the order.</div>
+          <div className="pg-hint">Share of the chances you lose to each tactic. Your puzzle results on it count in the order.</div>
           {motifs.length === 0 ? <div className="pg-empty">None measured yet.</div> : (
             <div className="pg-motifs">
               {motifs.map((w) => (

@@ -207,7 +207,7 @@ function reviewCard(loss: GameState, others: number, now: number): NextAction {
   const title = `Review your ${loss.result} against ${who}: ${loss.verified ? '' : 'about '}${plural(n, 'key moment')}, about ${minutes} minutes`;
   const top = biggest(loss.moments);
   const parts = [`${capitalised(loss.timeClass)}, ${relativeWhen(loss.endTime, now)}.`];
-  if (loss.verified && top) parts.push(`Biggest: move ${top.moveNo}, expected score ${pct(top.esBefore)} to ${pct(top.esAfter)}.`);
+  if (loss.verified && top) parts.push(`Biggest: move ${top.moveNo}, your chances went from ${pct(top.esBefore)} to ${pct(top.esAfter)}.`);
   else parts.push('The numbers show once the engine has rechecked each moment.');
   if (others > 0) parts.push(`${plural(others, 'more game', 'more games')} to review.`);
   const card = base('review', title, parts.join(' '), { type: 'link', label: 'Start review', to: `/games/${encodeURIComponent(loss.gameId)}` });

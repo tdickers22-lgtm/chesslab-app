@@ -22,7 +22,7 @@ export async function playOn(q: { start: string; moves: string[]; uci?: string }
     const m = c.move(uciMove(q.uci));
     his++;
     if (!j.unavailable && j.loss !== null && j.loss >= MODEL.lines.mistake) {
-      return { ok: false, by: 'engine', slip: { title: `${m.san} gives too much away`, body: `Expected score ${pct(j.before!)} with the best move, ${pct(j.after!)} after this one.`, reply: j.reply?.[0] } };
+      return { ok: false, by: 'engine', slip: { title: `${m.san} gives too much away`, body: `Your chances: ${pct(j.before!)} with the best move, ${pct(j.after!)} after this one.`, reply: j.reply?.[0] } };
     }
     worth = j.after;
   }
@@ -37,5 +37,5 @@ export async function playOn(q: { start: string; moves: string[]; uci?: string }
 
 async function stands(fen: string, worth: number | null, rating: number): Promise<PlayAnswer> {
   if (worth === null) { const seen = await LIVE.search(fen).catch(() => null); if (seen) worth = 1 - expectedPoints(seen.cp, rating); }
-  return { ok: true, by: 'engine', end: { how: 'other', title: 'Ten moves played', body: worth === null ? undefined : `Your expected score is ${pct(worth)} here.` } };
+  return { ok: true, by: 'engine', end: { how: 'other', title: 'Ten moves played', body: worth === null ? undefined : `Your chances are ${pct(worth)} here.` } };
 }

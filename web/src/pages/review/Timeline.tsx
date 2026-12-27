@@ -54,7 +54,7 @@ export default function Timeline({ input, index, onSeek, compact }: {
           height={model.height}
           viewBox={`0 0 ${model.width} ${model.height}`}
           role="slider"
-          aria-label="Expected score and clock timeline"
+          aria-label="Your chances and the clocks through the game"
           aria-valuemin={0}
           aria-valuemax={model.n}
           aria-valuenow={index}

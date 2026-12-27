@@ -402,7 +402,7 @@ export default function Games() {
                   </span>
                   <span className="gl-curve">
                     {g.sparkline && g.sparkline.length > 1
-                      ? <Sparkline points={g.sparkline} label={`Your expected score through the game, ${g.sparkline[0]}% to ${g.sparkline[g.sparkline.length - 1]}%`} />
+                      ? <Sparkline points={g.sparkline} label={`Your chances through the game, ${g.sparkline[0]}% to ${g.sparkline[g.sparkline.length - 1]}%`} />
                       : <span className="gl-dim gl-pending">{g.analyzed ? '' : 'not analysed'}</span>}
                   </span>
                   <span className={`gl-acc ${accTone(g.accuracy)}`} title={g.accuracy != null ? 'Accuracy from ChessLab\'s Stockfish analysis' : 'No accuracy yet'}>

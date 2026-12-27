@@ -72,7 +72,7 @@ export { pidAlive, readRecording, recordingFlagPath, type RecordingInfo } from '
 export interface LockHolder { pid: number; who: string }
 
 export function machineLockPath(env: NodeJS.ProcessEnv = process.env): string {
-  return env.MACHINE_LOCK_PATH || path.join(os.tmpdir(), 'chesslab-machine.lock');
+  return env.MACHINE_LOCK_PATH || `${os.tmpdir()}/chesslab-machine.lock`;
 }
 
 function processStartedAt(pid: number): string {

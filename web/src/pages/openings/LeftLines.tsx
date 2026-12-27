@@ -16,7 +16,7 @@ import { atMove } from '../puzzles/cardTask';
 import { framesOf, gamesText, linesHref, names, pathText, pct, sideName, START_FEN, StatusNote, ucisOf, type Color } from './common';
 
 const keyOf = (x: LeftLine): string => `${x.color}|${x.fen}|${x.played.move}`;
-const what = (x: LeftLine): string => (x.loss === null ? '' : x.loss < 0.015 ? 'It is as good' : x.loss <= 0.04 ? `It costs only ${pct(x.loss)}` : `It costs ${pct(x.loss)} of your expected score`);
+const what = (x: LeftLine): string => (x.loss === null ? '' : x.loss < 0.015 ? 'It is as good' : x.loss <= 0.04 ? `It lowers your chances by only ${pct(x.loss)}` : `It lowers your chances by ${pct(x.loss)}`);
 
 export default function LeftLines({ color, tabs, status }: { color?: Color; tabs: ReactNode; status: OpeningsStatus | null }) {
   const [got, setGot] = useState<{ left: LeftLine[]; scanned: number; followed: number } | null>(null), [failed, setFailed] = useState<string | null>(null);

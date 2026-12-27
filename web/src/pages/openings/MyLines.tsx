@@ -21,7 +21,7 @@ import PawnLessons from '../courses/PawnLessons';
 import { drillHref, framesOf, gamesText, names, pathText, pct, sideName, START_FEN, StatusNote, ucisOf, type Color } from './common';
 
 const day = (ts: number): string => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
-const cost = (loss: number | null): string => (loss !== null && loss >= 0.01 ? `costs ${pct(loss)} of your expected score` : '');
+const cost = (loss: number | null): string => (loss !== null && loss >= 0.01 ? `lowers your chances by ${pct(loss)}` : '');
 
 function noteOf(m: PlaceMove, line: boolean): string {
   const had = m.score === null ? '' : `you score ${pct(m.score)}`, loss = cost(m.loss);

@@ -90,7 +90,7 @@ export default function GuessMove() {
     <Page>
       <BarRating id="guess" />
       <p className="ui-prompt">{all.length ? `${all.filter((x) => x.same).length} of ${all.length} moves were the ones ${winner} played.` : 'You ended the game before your first move.'}</p>
-      {hisLoss !== null && ref !== null && <p>On average your move cost <b>{points(hisLoss)}</b> of expected score, the one of {winner} <b>{points(ref)}</b>.</p>}
+      {hisLoss !== null && ref !== null && <p>On average your move lowered the chances by <b>{points(hisLoss)}</b>, the one of {winner} by <b>{points(ref)}</b>.</p>}
       <p className="ui-muted">{about}</p>
       <p className="ui-row"><Button onClick={() => load()}>Next game</Button><Button variant="plain" onClick={look}>Analysis</Button></p>
     </Page>

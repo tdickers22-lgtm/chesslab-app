@@ -63,7 +63,7 @@ export default function ProblemLines({ color, tabs, status }: { color?: Color; t
               <p>You score {pct(x.score)} here in {gamesText(x.n)} as {sideName(x.color)}. The ratings said {pct(x.expected)}.{x.worth !== null ? ` The position itself is worth ${pct(x.worth)} for you.` : ''}</p>
               {x.instead ? (
                 <>
-                  <p>{x.instead.path.length > x.path.length ? `After ${pathText(x.instead.path)} you` : 'You'} played {moveName(x.instead.san)} in {gamesText(x.instead.n)}. It costs {pct(x.instead.loss)} of your expected score. <b>{moveName(x.instead.better)}</b> is better.</p>
+                  <p>{x.instead.path.length > x.path.length ? `After ${pathText(x.instead.path)} you` : 'You'} played {moveName(x.instead.san)} in {gamesText(x.instead.n)}. It lowers your chances by {pct(x.instead.loss)}. <b>{moveName(x.instead.better)}</b> is better.</p>
                   {x.instead.chosen ? <p className="ui-muted">{moveName(x.instead.better)} is your line now.</p>
                     : <p><Button variant="plain" size="sm" disabled={busy} onClick={() => { const i = x.instead!; void act(() => api('/repertoire/choose', { json: { color: x.color, fen: i.fen, move: i.betterMove } }), `${i.better} is your line now. The drill asks it.`); }}>Play {moveName(x.instead.better)} from now on</Button></p>}
                 </>

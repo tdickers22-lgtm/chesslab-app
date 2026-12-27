@@ -58,11 +58,12 @@ export async function engineCard(ctx: ReviewContext, ply: number, deps: SessionD
   const played = numberLine(p.fenBefore, [p.san]);
   const sentences: string[] = [`${who} played ${played}.`];
   const loss = r.esBefore !== null ? r.esBefore - r.esAfter : 0;
-  if (r.esBefore !== null) sentences.push(`${whose} expected score: ${pct(r.esBefore)} with the best move, ${pct(r.esAfter)} after this one (${src}).`);
-  const lead = sentences.length;
   const best = r.best;
   const bestFirst = best?.sans[0] ?? null;
   const same = bestFirst !== null && bestFirst.replace(/[+#]$/, '') === r.san.replace(/[+#]$/, '');
+
+  if (r.esBefore !== null) sentences.push(same || pct(r.esBefore) === pct(r.esAfter) ? `${whose} chances stay at ${pct(r.esAfter)} (${src}).` : `${whose} chances: ${pct(r.esBefore)} with the best move, ${pct(r.esAfter)} after this one (${src}).`);
+  const lead = sentences.length;
   if (best && bestFirst && !same) {
     const forced = best.sans.slice(0, best.forcedPrefix);
     sentences.push(forced.length > 1

@@ -28,7 +28,7 @@ export function wrongSaid(fen: string, san: string, j: Judgement | null): Said {
 function costSaid(j: Judgement): string {
   if (j.before === null || j.after === null) return '';
   if (j.source === 'tablebase') return j.before === 1 ? (j.after === 0 ? 'The win is gone and this is lost.' : 'The win is gone, this is a draw.') : 'The draw is gone, this is lost.';
-  return `Expected score ${pct(j.before)} with the best move, ${pct(j.after)} after this one.`;
+  return `Your chances: ${pct(j.before)} with the best move, ${pct(j.after)} after this one.`;
 }
 
 export function equalSaid(fen: string, san: string, j: Judgement, stored: string | null): Said {
