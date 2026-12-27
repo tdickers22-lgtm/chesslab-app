@@ -257,9 +257,9 @@ export function lessonSteps(lesson: Pick<CourseLesson, 'id' | 'blocks' | 'conten
 function shapeSteps(shape: LessonShape, exercises: CourseExercise[]): LessonStep[] {
   const part = (kind: ShapeStep['kind']): ShapeStep => ({ kind, key: kind, shape, credit: null, asides: [] });
   return [
-    part('picture'), part('ideas'), ...(shape.reads?.length ? [part('reads')] : []), ...(shape.structure ? [part('plans')] : []), part('change'), part('model'),
+    part('picture'), part('ideas'), ...(shape.reads?.length ? [part('reads')] : []), ...(shape.structure || shape.ahead ? [part('plans')] : []), part('change'), part('model'),
     ...exercises.map((exercise, index): ExerciseStep => ({ kind: 'exercise', key: `exercise-${index}`, index, of: exercises.length, exercise, intro: null, credit: null, asides: [] })),
-    part('playon'), ...(shape.structure ? [part('mine')] : []),
+    part('playon'), ...(shape.structure || shape.mine ? [part('mine')] : []),
     { kind: 'wrap', key: 'wrap', credit: null, asides: [] },
   ];
 }
@@ -369,7 +369,7 @@ export function coveredItems(steps: LessonStep[], outcome: Record<string, Exerci
   }
   steps.forEach((s, i) => {
     if (s.kind === 'playon') out.push({ step: i, label: 'Play it on', detail: outcome[s.key] === 'solved' ? 'You kept the advantage' : outcome[s.key] ? 'Tried' : 'Not played yet' });
-    if (s.kind === 'mine') out.push({ step: i, label: 'Your games', detail: 'The same pawns in your own games' });
+    if (s.kind === 'mine') out.push({ step: i, label: 'Your games', detail: s.shape.structure ? 'The same pawns in your own games' : 'The same kind of game among your own' });
   });
   return out;
 }

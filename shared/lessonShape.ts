@@ -1,3 +1,4 @@
+import type { AheadId } from './ahead';
 import type { Skeleton, StructureId } from './structures';
 import type { PlayoutTarget } from './types';
 
@@ -29,11 +30,17 @@ export interface PlanSay extends Say {
   share: number; score: number;
 }
 
-export interface ReadSay { lesson: string;  title: string; fen: string; side: 'white' | 'black'; ask: string; asked?: Proof[]; squares: string[]; miss: Say; says: Say[] }
+export interface ReadSay {  lesson?: string;  title?: string; fen: string; side: 'white' | 'black'; ask: string; asked?: Proof[]; squares: string[]; miss: Say; says: Say[] }
 export interface Stop {  ply: number; ask: string;  asked?: Proof[];  after: Say[] }
+
+export type MineKind = AheadId | 'won' | 'clock' | 'slip' | 'finish' | 'pawns' | 'back' | 'outside';
 
 export interface LessonShape {
   structure: StructureId | null;
+
+  ahead?: AheadId;
+
+  mine?: MineKind;
 
   side: 'white' | 'black';
 
@@ -54,7 +61,7 @@ export interface LessonShape {
 
   reads?: ReadSay[];
 
-  change: { fen: string; says: Say[] };
+  change: {  title?: string; fen: string; says: Say[] };
   model: { id: string;  start: number; why: Say[]; stops: Stop[];  notes?: Array<{ ply: number; says: Say[] }>; end: Say[] };
 
   playOn: { fen: string;  game: string; side: 'white' | 'black'; says: Say[]; target: PlayoutTarget };

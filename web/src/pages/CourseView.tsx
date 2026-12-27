@@ -185,7 +185,7 @@ export default function CourseView() {
       .then(c => {
         if (!active) return;
 
-        if (c.redirect && c.id !== id) {
+        if (c.redirect && (c.id !== id || c.redirect.lessonId !== lessonParam)) {
           navigate(c.redirect.lessonId ? lessonUrl(c.id, c.redirect.lessonId) : `/courses/${encodeURIComponent(c.id)}`,
             { replace: true, state: c.redirect.retired ? { retiredFrom: c.redirect.from } : null });
           return;
@@ -326,7 +326,7 @@ function Outline({ course, modules, done, nextLesson, openModule, examMeta, allD
               <li key={l.id}>
                 <Link to={lessonUrl(course.id, l.id)} className={l.id === nextLesson?.id ? 'is-next' : undefined}>
                   <span className={`outline-check${done.has(l.id) ? ' checked' : ''}`}>{done.has(l.id) ? 'Done' : course.lessons.indexOf(l) + 1}</span>
-                  {pictures && l.shape && <PawnPicture fen={l.shape.picture.fen} side={l.shape.side} />}
+                  {pictures && l.shape && <PawnPicture fen={l.shape.picture.fen} side={l.shape.side} all={!l.shape.structure && !l.shape.reads?.some((r) => r.lesson)} />}
                   <span className="outline-lesson-title">{l.title}{l.shape && <small>{moveName(l.shape.about)}</small>}
                     {!!mine?.lessons[l.id] && <small className="outline-mine">In {mine.lessons[l.id]} of your last {mine.of.toLocaleString('en-GB')} games</small>}</span>
                   <span className="outline-lesson-meta">{l.id === nextLesson?.id ? 'Next' : `${l.exercises.length} positions`}</span>

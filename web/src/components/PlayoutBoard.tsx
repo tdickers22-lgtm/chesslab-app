@@ -107,7 +107,7 @@ export default function PlayoutBoard({ initialFen, goal, prompt, target, kicker,
       {intro && <p className="ls-note">{intro}</p>}
       {state.finished
         ? <Verdict tone={state.reached ? 'right' : 'wrong'} title={state.reached ? 'Done' : here.san && at === end_ ? `${moveName(here.san)} lets it slip` : 'Not this time'}>
-          <p>{answer ? `The answer is ${moveName(answer.san)}. ` : ''}{state.message}</p>
+          <p>{answer ? `${color === 'white' ? 'Black' : 'White'} answers ${moveName(answer.san)}. ` : ''}{state.message}</p>
         </Verdict>
         : <p className="ls-feedback" aria-live="polite">{busy ? (target?.engine ? 'Stockfish is thinking.' : 'Checking.') : state.message}</p>}
       {state.finished && end}

@@ -14,6 +14,28 @@ export function pathV3Active(courses: Course[], p: PathV3 | null | undefined): p
 
 const keyOf = (c: string, l: string) => `${c}/${l}`;
 
+export function lessonNow(courses: Course[], courseId: string, lessonId: string): { courseId: string; lessonId: string } {
+  const c = courses.find((x) => x.id === courseId), to = c && !c.lessons.some((l) => l.id === lessonId) ? c.was?.[lessonId] : undefined;
+  if (!to) return { courseId, lessonId };
+  const [lesson, course = courseId] = to.split('/').reverse();
+  return { courseId: course, lessonId: lesson };
+}
+
+export function progressNow(courses: Course[], raw: Record<string, string[]>): Record<string, string[]> {
+  const out = { ...raw };
+  for (const c of courses) for (const id of c.was && Array.isArray(raw[c.id]) ? raw[c.id] : []) {
+    const to = lessonNow(courses, c.id, id);
+    if (to.lessonId !== id || to.courseId !== c.id) out[to.courseId] = [...new Set([...(out[to.courseId] ?? []), to.lessonId])];
+  }
+  return out;
+}
+
+export function bookmarkNow<T extends StudyBookmark>(courses: Course[], b: T | null): T | null {
+  if (!b?.courseId || !b.lessonId) return b;
+  const to = lessonNow(courses, b.courseId, b.lessonId);
+  return to.lessonId === b.lessonId && to.courseId === b.courseId ? b : { ...b, ...to, step: 0 };
+}
+
 function publishedPath(courses: Course[], p: PathV3) {
   const byId = new Map(courses.map((c) => [c.id, c]));
   const out: Array<{ course: Course; lessonId: string; title: string; prereqs: string[] }> = [];
@@ -23,12 +45,15 @@ function publishedPath(courses: Course[], p: PathV3) {
     if (c.library || inPath.has(c.id) || !shaped(c)) continue;
     for (const l of c.lessons) { seen.add(keyOf(c.id, l.id)); out.push({ course: c, lessonId: l.id, title: l.title, prereqs: [] }); }
   }
+
+  const turn = new Map<string, number>(), needs = new Map(p.lessons.map((e) => [keyOf(e.course, e.lesson), e.prereqs ?? []]));
   for (const e of p.lessons) {
-    const c = byId.get(e.course);
-    const l = c?.lessons.find((x) => x.id === e.lesson);
+    const c = byId.get(e.course), n = turn.get(e.course) ?? 0;
+    turn.set(e.course, n + 1);
+    const l = c && shaped(c) ? c.lessons[n] : c?.lessons.find((x) => x.id === e.lesson);
     if (!c || !l || seen.has(keyOf(c.id, l.id))) continue;
     seen.add(keyOf(c.id, l.id));
-    out.push({ course: c, lessonId: l.id, title: l.title, prereqs: e.prereqs ?? [] });
+    out.push({ course: c, lessonId: l.id, title: l.title, prereqs: needs.get(keyOf(c.id, l.id)) ?? [] });
   }
   for (const c of courses) {
     if (c.library) continue;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { lessonUrl } from '../../../../shared/courseModules';
+import type { AheadId } from '../../../../shared/ahead';
 import type { LessonShape, PlanSay, ReadSay, Say } from '../../../../shared/lessonShape';
 import type { CourseGame } from '../../../../shared/types';
 import Board from '../../components/Board';
@@ -16,7 +17,7 @@ import { Verdict } from '../../ui/Verdict';
 import StepSplit, { useInView } from './StepSplit';
 import { behind, framesOf, marksOf, Says, sentence, ShowBoard, ShowStrip, START_FEN, typing, useShow } from './show';
 import { keep, kept } from './kept';
-import { useMine } from './MineStep';
+import { askOf, useMine } from './MineStep';
 
 type Side = 'white' | 'black';
 const other = (s: Side): Side => (s === 'white' ? 'black' : 'white');
@@ -98,12 +99,15 @@ export function SaysStep({ fen, says, side: seen, title, show = null, children }
   );
 }
 
+const COUNTED: Record<AheadId, string> = {
+  queens: 'one side ahead by two pawns or more with the queens on', piece: 'one side a knight or a bishop up', exchange: 'one side the exchange up', pawn: 'one side a pawn up with at least two pieces each', rooks: 'one side a pawn up in a rook ending',
+};
 export function PlansStep({ shape, courseId, lessonId, children }: Omit<ShapeProps, 'title'> & { courseId: string; lessonId: string }) {
   const p = shape.plans, [side, setSide] = useState(shape.side), [who, setWho] = useState<Side>(shape.side);
   const b = useShow(p.fen, null), [chosen, setChosen] = useState<number | null>(null);
   const list: PlanSay[] = p[who];
   const turnTo = (s: Side) => { setWho(s); setChosen(null); b.put(null); };
-  const base = p.score[who], { m } = useMine(courseId, lessonId, shape.structure);
+  const base = p.score[who], { m } = useMine(courseId, lessonId, askOf(shape));
 
   const my = m && 'plans' in m ? m.plans?.[who] : null, mine = my && my.n >= 5 ? my : null;
   return (
@@ -118,11 +122,11 @@ export function PlansStep({ shape, courseId, lessonId, children }: Omit<ShapePro
           <button key={who + i} type="button" className={`sh-say sh-plan${chosen === i ? ' on' : ''}`} aria-pressed={chosen === i} onClick={() => { setChosen(i); b.put({ ...x.show! }); }}>
             <strong>{moveName(x.name)}</strong><i aria-hidden="true">Play it</i>
             <span>{sentence(x.text)}</span>
-            <small>Played in {Math.round(x.share * 100)}% of the games. {Name(who)} then scores {Math.round(x.score * 100)}%.{mine && <b>{mine.times[i] ? `You played it in ${mine.times[i]} of your ${mine.n}.` : `You never played it in your ${mine.n}.`}</b>}</small>
+            <small>{shape.ahead ? 'It came to this in' : 'Played in'} {Math.round(x.share * 100)}% of the games. {Name(who)} then scores {Math.round(x.score * 100)}%.{mine && <b>{shape.ahead ? `In your own: ${mine.times[i]} of ${mine.n}.` : mine.times[i] ? `You played it in ${mine.times[i]} of your ${mine.n}.` : `You never played it in your ${mine.n}.`}</b>}</small>
           </button>
         ))}
       </div>
-      <p className="ui-muted">Counted in {count(p.games)} games of players of 2300 or more{p.colours && ', White and Black as on this board'}. A plan can also score well because the position was already good.</p>
+      <p className="ui-muted">Counted in {count(p.games)} games of players of 2300 or more{p.colours && ', White and Black as on this board'}{shape.ahead && `, ${COUNTED[shape.ahead]}. ${Name(p.holder)} here stands for the side that was ahead`}. A plan can also score well because the position was already good.</p>
       {children}
     </StepSplit>
   );
@@ -163,7 +167,7 @@ function Read({ r, at, of, got, left, here, onDone, onGo }: { r: ReadSay; at: nu
         <div ref={told}><Says says={r.says} chosen={chosen} onChoose={choose} /></div>
         {at > 0 && <div className="ls-actions"><Button variant="plain" onClick={() => onGo(at - 1)}>The one before</Button></div>}
         {left !== null && at + 1 === of && <p>You read {left === of ? `all ${of}` : `${left} of the ${of}`} at the first look.</p>}
-        <p><Link className="ls-link" to={lessonUrl(here.courseId, r.lesson)} state={{ back: { to: lessonUrl(here.courseId, here.lessonId), label: 'Back to reading' } }}>The lesson about these pawns: {moveName(r.title)}</Link></p>
+        {r.lesson && <p><Link className="ls-link" to={lessonUrl(here.courseId, r.lesson)} state={{ back: { to: lessonUrl(here.courseId, here.lessonId), label: 'Back to reading' } }}>The lesson about these pawns: {moveName(r.title!)}</Link></p>}
       </>}
     </StepSplit>
   );

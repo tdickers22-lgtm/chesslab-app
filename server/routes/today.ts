@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, db, getMeta, setMeta } from '../db/index';
 import { activeDays, activeInLast, addDays, localDate } from '../model/days';
-import { currentLesson, type PathV3, type StudyBookmark } from '../model/studypath';
+import { bookmarkNow, currentLesson, lessonNow, progressNow, type PathV3, type StudyBookmark } from '../model/studypath';
 import { loadCourses, studyLog } from './courses';
 import { doseStatus } from '../model/srs';
 import { studySummary } from '../model/study';
@@ -101,10 +101,10 @@ function readPathV3(): PathV3 | null {
 }
 
 function readBookmark(): StudyBookmark | null {
-  try { return JSON.parse(getMeta('course_bookmark') ?? 'null'); } catch { return null; }
+  try { return bookmarkNow(loadCourses(), JSON.parse(getMeta('course_bookmark') ?? 'null')); } catch { return null; }
 }
 function readProgress(): Record<string, string[]> {
-  try { return JSON.parse(getMeta('course_progress') ?? '{}') ?? {}; } catch { return {}; }
+  try { return progressNow(loadCourses(), JSON.parse(getMeta('course_progress') ?? '{}') ?? {}); } catch { return {}; }
 }
 
 export function loadLesson(): { lesson: LessonState | null; hasCourses: boolean } {
@@ -188,7 +188,8 @@ function stepIn(l: { courseId: string; lessonId: string } | null | undefined): n
 }
 
 function didSince(plan: DayPlan): DidToday {
-  const ids = plan.blocks.flatMap((b) => b.games?.map((g) => g.id) ?? []), lesson = plan.blocks.find((b) => b.lesson)?.lesson, all = reviewedIds();
+  const ids = plan.blocks.flatMap((b) => b.games?.map((g) => g.id) ?? []), had = plan.blocks.find((b) => b.lesson)?.lesson, all = reviewedIds();
+  const lesson = had && { ...had, ...lessonNow(loadCourses(), had.courseId, had.lessonId) };
   const drilled = fenced('drilled cards', () => drilledIds(ids), new Set<string>());
   return {
     reviewed: new Set(ids.filter((id) => all.has(id) || drilled.has(id))),

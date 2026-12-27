@@ -8,10 +8,11 @@ import { registerTruthFns } from '../db/sqlfns';
 import { addCard } from '../model/index';
 import { getEvidence } from './evidence';
 import { renderEvidence } from '../../shared/text/evtokens';
-import { currentLesson, studyPath, pathV3Active, pathNextByLesson, type PathV3, type StudyBookmark } from '../model/studypath';
+import { bookmarkNow, currentLesson, lessonNow, progressNow, studyPath, pathV3Active, pathNextByLesson, type PathV3, type StudyBookmark } from '../model/studypath';
 import { withOpeningTitles, type OpeningTitlePlan } from '../model/courseTitles';
 import { withTrueReviews } from '../model/courseReviews';
 import { LAST_GAMES, myGamesOn, myPlans, myStructures } from '../model/structures';
+import { isMineKind, myAhead, myWays } from '../model/ahead';
 import { lessonsOfGame, lessonsOfLine } from '../model/pawnLessons';
 import { SKELETONS, type StructureId } from '../../shared/structures';
 import { firstSans, gamesCount } from '../repertoire/games';
@@ -69,8 +70,9 @@ export function studyLog(): Array<{ c: string; l: string; ts: number }> {
 function progress(): Record<string, string[]> {
   const raw=JSON.parse(getMeta('course_progress')??'{}') as Record<string,string[]>;
   try{const map=JSON.parse(readFileSync(path.join(DATA_DIR,'course_sources/course_map.json'),'utf8'));for(const [key,dest] of Object.entries(map.lessons??{}) as [string,{courseId:string;lessonId:string}][]){const sep=key.indexOf(':');const oldCourse=key.slice(0,sep),oldLesson=key.slice(sep+1);if(raw[oldCourse]?.includes(oldLesson)){raw[dest.courseId]=[...new Set([...(raw[dest.courseId]??[]),dest.lessonId])]}}}catch{}
-  for(const c of loadCourses())if(raw[c.id])raw[c.id]=raw[c.id].filter(id=>c.lessons.some(l=>l.id===id));
-  return raw;
+  const all=loadCourses(),now=progressNow(all,raw);
+  for(const c of all)if(now[c.id])now[c.id]=now[c.id].filter(id=>c.lessons.some(l=>l.id===id));
+  return now;
 }
 
 const sourceCache = new Map<string, { mtime: number; value: unknown }>();
@@ -103,7 +105,8 @@ export function resolveOldLink(courseId: string, lessonId: string | null, course
     for (const t of [m.lessons?.[`${courseId}/${lessonId}`], m.july?.[`${courseId}:${lessonId}`]]) {
       if (!t) continue;
       if ('courseId' in t) {
-        if (has(t.courseId, t.lessonId)) return { courseId: t.courseId, lessonId: t.lessonId, retired: false, legacy: false };
+        const to = lessonNow(courses, t.courseId, t.lessonId);
+        if (has(to.courseId, to.lessonId)) return { ...to, retired: false, legacy: false };
         if (has(t.courseId)) return { courseId: t.courseId, lessonId: null, retired: true, legacy: false };
       } else retired = true;
     }
@@ -251,7 +254,7 @@ router.get('/curriculum', (_req, res) => {
 });
 
 function studyBookmark(): (StudyBookmark & { updatedAt: number }) | null {
-  try { return JSON.parse(getMeta('course_bookmark') ?? 'null'); } catch { return null; }
+  try { return bookmarkNow(loadCourses(), JSON.parse(getMeta('course_bookmark') ?? 'null')); } catch { return null; }
 }
 
 const MAX_BOOKMARK_STEP = 500;
@@ -342,18 +345,28 @@ router.get('/of-line', (req, res) => {
 });
 
 router.get('/:id/mine', async (req, res) => {
-  const id = req.query.structure;
+  const id = req.query.structure, course = loadCourses().find((c) => c.id === req.params.id);
+
+  if (req.query.kind !== undefined) {
+    if (!isMineKind(req.query.kind)) { res.status(400).json({ error: 'no such kind of game' }); return; }
+    const shape = course?.lessons.find((l) => l.id === req.query.lesson)?.shape;
+    res.json({ ...await myAhead(req.query.kind), ...(shape?.ahead && { plans: await myWays(shape) }) }); return;
+  }
+  if (id === undefined && course?.lessons.some((l) => l.shape?.mine)) {
+    const his = await Promise.all(course.lessons.map(async (l) => [l.id, l.shape?.mine ? await myAhead(l.shape.mine) : null] as const));
+    res.json({ of: his.find(([, m]) => m)?.[1]?.of ?? 0, lessons: Object.fromEntries(his.flatMap(([l, m]) => (m?.n ? [[l, m.n]] : []))) }); return;
+  }
   if (id !== undefined && !(typeof id === 'string' && id in SKELETONS)) { res.status(400).json({ error: 'no such structure' }); return; }
   const mine = await myStructures(), of = [...mine.values()][0]?.of ?? Math.min(LAST_GAMES, gamesCount());
   if (id === undefined) {
 
-    const lessons = Object.fromEntries((loadCourses().find((c) => c.id === req.params.id)?.lessons ?? []).flatMap((l) => {
+    const lessons = Object.fromEntries((course?.lessons ?? []).flatMap((l) => {
       const m = l.shape?.structure ? mine.get(l.shape.structure) : undefined;
       return m ? [[l.id, (l.shape!.side === l.shape!.plans.holder ? m.own : m.other)?.n ?? 0]] : [];
     }));
     res.json({ of, lessons }); return;
   }
-  const his = mine.get(id as StructureId), about = loadCourses().find((c) => c.id === req.params.id)?.lessons.filter((l) => l.shape?.structure === id) ?? [];
+  const his = mine.get(id as StructureId), about = course?.lessons.filter((l) => l.shape?.structure === id) ?? [];
   const shape = (about.find((l) => l.id === req.query.lesson) ?? about[0])?.shape;
 
   const games = shape && about.length > 1 ? await myGamesOn(id as StructureId, shape.side === shape.plans.holder) : null;
@@ -364,8 +377,12 @@ router.get('/:id', async (req, res) => {
   const all = loadCourses();
   let course = all.find((c) => c.id === req.params.id);
   let redirect: { from: { courseId: string; lessonId: string | null }; lessonId: string | null; retired: boolean } | undefined;
+  const asked = typeof req.query.lesson === 'string' && req.query.lesson ? req.query.lesson : null;
+  if (course && asked) {
+    const from = { courseId: course.id, lessonId: asked }, to = lessonNow(all, course.id, asked), there = all.find((c) => c.id === to.courseId);
+    if (there && (to.courseId !== from.courseId || to.lessonId !== asked)) { course = there; redirect = { from, lessonId: to.lessonId, retired: false }; }
+  }
   if (!course) {
-    const asked = typeof req.query.lesson === 'string' && req.query.lesson ? req.query.lesson : null;
     const to = resolveOldLink(String(req.params.id), asked, all);
     if (to) {
       course = all.find((c) => c.id === to.courseId);
