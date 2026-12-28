@@ -172,7 +172,7 @@ else {
       startServer();
     } catch (e) { failed(e.message); return; }
     if (!(await serverUp())) { failed('The server did not answer.'); return; }
-    if (win) await win.loadURL(`http://127.0.0.1:${port}/`);
+    if (win) await win.loadURL(`http://127.0.0.1:${port}/${process.env.CHESSLAB_USER_DATA ? '?test=1' : ''}`);
     setTimeout(() => checkUpdates(false), 20_000);
     setInterval(() => checkUpdates(false), 6 * 3600_000);
   });

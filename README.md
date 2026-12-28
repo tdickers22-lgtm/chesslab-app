@@ -37,7 +37,9 @@ Then type your chess.com name. There is no password and no account.
 - Lessons, and 13 free classic books with a board beside the page
 - Play against the engine, and an analysis board one click away
 
-Everything stays on your computer, with the website in your browser. ChessLab asks chess.com for your public games and Lichess for some endgame answers. If you connect an AI account, your questions go there. Nothing else.
+Everything stays on your computer, with the website in your browser. ChessLab asks chess.com for your public games and Lichess for some endgame answers. If you connect an AI account, your questions go there.
+
+ChessLab counts how many people use it: when you start, and once a day, week and month, it opens a tiny file on GitHub, and GitHub counts how often that file was opened. No name, no games and no id go along. You can switch it off in Settings, Your data, Count me as a user.
 
 **Coach (optional):** connect an AI account in Settings, Coach, and ChessLab explains your moves in words. It takes a key from OpenAI, Google Gemini (free keys), Anthropic, OpenRouter, xAI, DeepSeek, Mistral, Groq or any service with the OpenAI chat format, and models on your own computer through Ollama. Claude Code and Codex work too if you are signed in there. Without any of them you get Stockfish cards.
 

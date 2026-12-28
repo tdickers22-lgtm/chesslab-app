@@ -8,6 +8,7 @@ import Sidebar from './components/Sidebar';
 import TabBar from './components/TabBar';
 import TopBar from './components/TopBar';
 import { LEGACY_REDIRECTS, ROUTES, type ComponentKey } from '../../shared/routes';
+import { countUser } from './lib/count';
 import { studyRoute } from './lib/studyTracker';
 import { goToPlace, keepPlace, placeFor } from './lib/scrollMemory';
 import { usePrefs } from './lib/settings';
@@ -48,6 +49,7 @@ const PAGES: Record<ComponentKey, LazyExoticComponent<ComponentType>> = {
   Progress: lazy(() => import('./pages/Progress')),
   Ratings: lazy(() => import('./pages/progress/Ratings')),
   Settings: lazy(() => import('./pages/Settings')),
+  Users: lazy(() => import('./pages/settings/Users')),
 };
 const NotFound = lazy(() => import('./pages/NotFound'));
 const Welcome = lazy(() => import('./pages/Welcome'));
@@ -79,6 +81,7 @@ export default function App() {
   usePrefs();
   const player = usePlayer();
   useEffect(() => { loadPlayer().catch(() => {  }); }, []);
+  useEffect(() => { if (player) countUser(!!player.name); }, [player]);
   if (player && !player.name) return <Suspense fallback={null}><Welcome /></Suspense>;
   return (
     <div className="app">

@@ -57,7 +57,7 @@ export default function Welcome() {
             <p className="wel-name">{found.name}</p>
             <p className="ui-muted">{ratingLine(found)}</p>
             <p>ChessLab now gets your games and looks at the newest 60 first. You can solve puzzles and play right away. Your own mistakes show up after the first few games, usually within minutes.</p>
-            <p className="ui-muted">{SITE ? 'Everything stays in this browser. Nothing is sent to us.' : 'Everything stays on this computer.'}</p>
+            <p className="ui-muted">{SITE ? 'Your games and answers stay in this browser.' : 'Your games and answers stay on this computer.'} ChessLab counts how many people use it, without names. You can switch that off in Settings, Your data.</p>
             {keep && <p className="wel-keep">{KEEP_TEXT[keep]}</p>}
             {error && <p className="ui-error" role="alert">{error}</p>}
             <div className="wel-actions">

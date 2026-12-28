@@ -32,7 +32,7 @@ export type ComponentKey =
   | 'Play' | 'Coach' | 'VoiceChess'
   | 'Learn' | 'CourseView' | 'Books' | 'Classics'
   | 'Progress' | 'Ratings'
-  | 'Settings';
+  | 'Settings' | 'Users';
 
 export interface QueryMode { param: string; values: Readonly<Record<string, StudyMode>> }
 
@@ -136,6 +136,8 @@ const ALL_ROUTES: readonly RouteEntry[] = [
 
   { path: '/settings', hub: 'settings', label: 'Settings', componentKey: 'Settings', studyMode: null,
     description: 'Board, sound, puzzles, sync, the Coach and your data', words: 'preferences options' },
+  { path: '/settings/users', hub: 'settings', label: 'ChessLab users', componentKey: 'Users', studyMode: null,
+    description: 'How many people use the website and the app, and how it grows', words: 'growth platform visitors downloads statistics analytics active' },
 ];
 
 export const ROUTES: readonly RouteEntry[] = ALL_ROUTES.filter((r) => !(edition.absent as string[]).includes(r.path));

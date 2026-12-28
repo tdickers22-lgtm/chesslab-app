@@ -4,7 +4,7 @@ import { SPAR_LEVELS } from './spar';
 
 export type PrefSection =
   | 'board' | 'appearance' | 'puzzles' | 'rush' | 'calc' | 'endgames' | 'openings' | 'review'
-  | 'sync' | 'spar' | 'coach' | 'phone' | 'data';
+  | 'sync' | 'spar' | 'coach' | 'phone' | 'data' | 'users';
 
 export const PREF_SECTIONS: ReadonlyArray<{ id: PrefSection; label: string }> = [
   { id: 'board', label: 'Board and pieces' },
@@ -20,6 +20,7 @@ export const PREF_SECTIONS: ReadonlyArray<{ id: PrefSection; label: string }> = 
   { id: 'coach', label: 'Coach' },
   { id: 'phone', label: 'Phone' },
   { id: 'data', label: 'Your data' },
+  { id: 'users', label: 'ChessLab users' },
 ];
 
 export type PrefValue = string | number | boolean;
@@ -114,6 +115,9 @@ export const PREFS = {
   'spar.askResign': { section: 'spar', kind: 'switch', label: 'Ask before resigning', def: true },
   'spar.speechRate': { section: 'spar', kind: 'choice', label: 'Voice: speed', def: 1, words: 'speech rate slower faster',
     options: o([0.8, 'Slower'], [1, 'Normal'], [1.2, 'Faster']) },
+
+  'data.count': { section: 'data', kind: 'switch', label: 'Count me as a user', def: true, words: 'privacy statistics tracking anonymous analytics',
+    note: 'Adds one to a counter on GitHub when you start, and once a day, week and month. No name, no games, nothing about you.' },
 } as const satisfies Record<string, PrefDef>;
 
 export type PrefKey = keyof typeof PREFS;
@@ -126,7 +130,7 @@ export const PREF_KEYS = Object.keys(PREFS) as PrefKey[];
 export const prefDef = (k: PrefKey): PrefDef => PREFS[k];
 export const isPrefKey = (k: string): k is PrefKey => Object.hasOwn(PREFS, k);
 
-export const isLive = (k: PrefKey): boolean => !prefDef(k).soon;
+export const isLive = (k: PrefKey): boolean => !prefDef(k).soon && (k !== 'data.count' || !!(edition as { counts?: boolean }).counts);
 
 export const DEFAULT_PREFS: Prefs = Object.freeze(Object.fromEntries(PREF_KEYS.map((k) => [k, prefDef(k).def]))) as Prefs;
 
@@ -171,12 +175,13 @@ export const OTHER_ROWS: readonly OtherRow[] = [
   { id: 'data.export', section: 'data', label: 'Export everything', note: 'Games, answers, ratings and settings as one file. Any other ChessLab can open it, the website too.', words: 'download database save export games move computer transfer' },
   { id: 'data.bring', section: 'data', label: 'Open a ChessLab file', note: 'An export from another computer or from the website.', words: 'import load move computer transfer restore database upload' },
   { id: 'data.exportPrefs', section: 'data', label: 'Export settings', note: 'A small text file.', words: 'download preferences export' },
+  { id: 'users.open', section: 'users', label: 'How many people use ChessLab', note: 'The website and the app: users, growth and downloads.', words: 'users growth visitors downloads statistics platform friends analytics' },
 ];
 
 const NOT_ON_THE_SITE = ['sync.batteryPause', 'coach.fallback', 'coach.ollama'], ONLY_ON_THE_SITE: string[] = [];
 
 export function settingRows(): Array<{ id: string; section: PrefSection; label: string; note?: string; words?: string }> {
-  return PREF_SECTIONS.filter((x) => !(edition.noSettings as string[]).includes(x.id) && !(SITE && x.id === 'phone')).flatMap(({ id }) => [
+  return PREF_SECTIONS.filter((x) => !(edition.noSettings as string[]).includes(x.id) && !(SITE && (x.id === 'phone' || x.id === 'users'))).flatMap(({ id }) => [
     ...prefsOf(id).map((k) => { const d = prefDef(k); return { id: k as string, section: id, label: d.label, note: d.note, words: d.words }; }),
     ...OTHER_ROWS.filter((r) => r.section === id && !(SITE ? NOT_ON_THE_SITE : ONLY_ON_THE_SITE).includes(r.id)),
   ]);

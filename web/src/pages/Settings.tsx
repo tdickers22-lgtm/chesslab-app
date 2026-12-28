@@ -125,6 +125,7 @@ export default function Settings() {
         a.href = URL.createObjectURL(new Blob([`${JSON.stringify({ settings: prefs(), server: cfg }, null, 2)}\n`], { type: 'application/json' }));
         a.download = 'chesslab-settings.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }}>Export</Button> };
+      case 'users.open': return { control: <ButtonLink variant="plain" to="/settings/users">Open</ButtonLink> };
       default: return { control: null };
     }
   };
