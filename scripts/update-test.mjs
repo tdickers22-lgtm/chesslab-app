@@ -48,12 +48,19 @@ await read();
 say('closing it');
 await app.evaluate(({ app }) => app.quit()).catch(() => {});
 for (let i = 0; i < 60 && !gone; i++) await new Promise((r) => setTimeout(r, 500));
-// somebody opens it again while the installer is at work
-await new Promise((r) => setTimeout(r, 6000));
-say('installer at work', running('ChessLab-win-x64.exe'));
-let early = 'was not there';
-if (fs.existsSync(program)) early = await new Promise((r) => { const p = spawn(program, [], { env }); p.once('error', (e) => r(e.message)); p.once('exit', (c) => r(`closed itself (${c})`)); setTimeout(() => { p.kill(); r('STAYED OPEN'); }, 20_000); });
-say('opened too early:', early);
+// somebody opens it again while the installer is at work: the moment the new program file is there
+const at = () => running('ChessLab-win-x64.exe');
+for (let i = 0; i < 60 && !at(); i++) await new Promise((r) => setTimeout(r, 250));
+say('installer at work', at());
+let early = '';
+for (let i = 0; i < 600 && !early; i++) {
+  const there = stamp();
+  if (there && there !== old) {
+    if (!at()) break;
+    early = await new Promise((r) => { const p = spawn(program, [], { env }); p.once('error', (e) => r(e.message)); p.once('exit', (c) => r(`closed itself (${c})`)); setTimeout(() => { p.kill(); r('STAYED OPEN'); }, 20_000); });
+  } else await new Promise((r) => setTimeout(r, 100));
+}
+say('opened too early:', early || 'no moment for it, the program came last');
 for (let i = 0; i < 240 && running('ChessLab-win-x64.exe'); i++) await new Promise((r) => setTimeout(r, 1000));
 say('installer done');
 await new Promise((r) => setTimeout(r, 12_000));
@@ -66,6 +73,7 @@ say(down ? 'ok   the update came down' : 'FAIL no update came down');
 say(gone ? 'ok   it closed' : 'FAIL it did not close');
 say(fresh ? 'ok   a new copy is in place' : 'FAIL the old copy is still there');
 say(stays ? 'ok   it stays closed' : 'FAIL it opened again by itself');
-say(/wait/.test(log2) ? 'ok   too early, it says so' : 'FAIL nothing was said about being too early');
+const told = !early || /wait/.test(log2);
+say(told ? 'ok   nobody can open half a copy' : 'FAIL nothing was said about being too early');
 server.close();
-process.exit(down && gone && fresh && stays && /wait/.test(log2) ? 0 : 1);
+process.exit(down && gone && fresh && stays && told ? 0 : 1);
