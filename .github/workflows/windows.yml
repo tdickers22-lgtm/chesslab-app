@@ -30,6 +30,14 @@ jobs:
           $exe = "$env:LOCALAPPDATA\Programs\ChessLab\ChessLab.exe"
           if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs"; throw 'not installed' }
           node scripts/smoke.mjs $exe
+      - name: Let the installed app update itself and start the new copy
+        shell: pwsh
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.62.1
+          $exe = "$env:LOCALAPPDATA\Programs\ChessLab\ChessLab.exe"
+          node scripts/update-test.mjs $exe release
+          if ($LASTEXITCODE -ne 0) { throw 'the update failed' }
+          node scripts/smoke.mjs $exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows
