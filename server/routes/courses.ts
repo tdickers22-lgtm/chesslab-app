@@ -9,10 +9,10 @@ import { addCard } from '../model/index';
 import { getEvidence } from './evidence';
 import { renderEvidence } from '../../shared/text/evtokens';
 import { bookmarkNow, currentLesson, lessonNow, progressNow, studyPath, pathV3Active, pathNextByLesson, type PathV3, type StudyBookmark } from '../model/studypath';
-import { withOpeningTitles, type OpeningTitlePlan } from '../model/courseTitles';
 import { withTrueReviews } from '../model/courseReviews';
 import { LAST_GAMES, myGamesOn, myPlans, myStructures } from '../model/structures';
 import { isMineKind, myAhead, myWays } from '../model/ahead';
+import { myOpening, openingCounts } from '../model/openingLessons';
 import { lessonsOfGame, lessonsOfLine } from '../model/pawnLessons';
 import { SKELETONS, type StructureId } from '../../shared/structures';
 import { firstSans, gamesCount } from '../repertoire/games';
@@ -52,9 +52,8 @@ export function loadCourses(): Course[] {
         console.error(`bad course file ${f}: missing id or lessons[]`);
         continue;
       }
-      const titled = withOpeningTitles(course, sourceJson<OpeningTitlePlan>('plan-v3.json'));
-      fileCache.set(f, { mtime, course: titled });
-      out.push(titled);
+      fileCache.set(f, { mtime, course });
+      out.push(course);
     } catch (e) { console.error(`bad course file ${f}:`, (e as Error).message); }
   }
   if (!settled || settled.from.length !== out.length || settled.from.some((c, k) => c !== out[k])) settled = { from: out, out: withTrueReviews(out) };
@@ -352,6 +351,14 @@ router.get('/:id/mine', async (req, res) => {
     const shape = course?.lessons.find((l) => l.id === req.query.lesson)?.shape;
     res.json({ ...await myAhead(req.query.kind), ...(shape?.ahead && { plans: await myWays(shape) }) }); return;
   }
+
+  if (req.query.opening !== undefined) {
+    const shape = course?.lessons.find((l) => l.id === req.query.lesson)?.shape;
+    if (!shape?.opening) { res.status(400).json({ error: 'no lesson about an opening' }); return; }
+    res.json(await myOpening(shape)); return;
+  }
+  const openings = (course?.lessons ?? []).flatMap((l) => (l.shape?.opening ? [[l.id, l.shape] as const] : []));
+  if (id === undefined && openings.length) { res.json({ ...await openingCounts(openings), side: openings[0][1].side }); return; }
   if (id === undefined && course?.lessons.some((l) => l.shape?.mine)) {
     const his = await Promise.all(course.lessons.map(async (l) => [l.id, l.shape?.mine ? await myAhead(l.shape.mine) : null] as const));
     res.json({ of: his.find(([, m]) => m)?.[1]?.of ?? 0, lessons: Object.fromEntries(his.flatMap(([l, m]) => (m?.n ? [[l, m.n]] : []))) }); return;

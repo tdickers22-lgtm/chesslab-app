@@ -101,7 +101,7 @@ export default function Summary({ report, moves, activePly, onJump, analyzed, an
           ))}
         </div>
       )}
-      <PawnLessons url={`/courses/of-game/${encodeURIComponent(gameId)}`} title="The pawns of this game" back={{ to: `/games/${encodeURIComponent(gameId)}${activePly ? `?ply=${activePly}` : ''}`, label: 'Back to your game' }} />
+      <PawnLessons url={`/courses/of-game/${encodeURIComponent(gameId)}`} title="Lessons for this game" back={{ to: `/games/${encodeURIComponent(gameId)}${activePly ? `?ply=${activePly}` : ''}`, label: 'Back to your game' }} />
       <div className="rp-notes">
         {rank && <p>Your accuracy is better than in {rank.percentile}% of your {rank.games.toLocaleString('en-US')} other {rank.timeClass} games.</p>}
         {chesscom.length > 0 && <p>Accuracy on chess.com: {chesscom.join(', ')}.</p>}

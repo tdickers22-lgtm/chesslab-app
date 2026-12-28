@@ -9,6 +9,7 @@ export interface Back { to: string; label: string }
 const move = (ply: number) => Math.floor(ply / 2) + 1;
 
 export function whenOf(l: PawnLesson): string {
+  if (l.opening !== undefined) return `This opening, from move ${Math.ceil(l.opening / 2)}.`;
   if (l.from !== undefined && l.to !== undefined) return `These pawns stood from move ${move(l.from)} to move ${move(Math.max(l.from, l.to - 1))}.`;
   return l.left ? 'Your line can still lead to these pawns.' : 'These pawns are on the board now.';
 }

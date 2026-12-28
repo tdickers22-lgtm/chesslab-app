@@ -38,8 +38,10 @@ export function between(looks: readonly Look[], e: CountEvent, from: number, to:
 export function growth(looks: readonly Look[], visits: Visits | null, now: number): GrowthView {
   const last = looks[looks.length - 1], day = dayOf(now), ago = (n: number) => startOf(addDays(day, -n)), end = startOf(addDays(day, 1));
   const today = startOf(day), week = startOf(weekOf(now)), lastWeek = startOf(addDays(weekOf(now), -7)), month = startOf(`${day.slice(0, 7)}-01`);
+
+  const here = (e: CountEvent, from: number, to: number, places: readonly CountPlace[] = PLACES_COUNTED) => places.reduce((a, p) => a + Math.min(between(looks, e, from, to, [p]), sum(last, 'start', [p])), 0);
   const first = looks.length ? dayOf(looks[0].t) : day, days: GrowthView['days'] = [];
-  for (let d = [first, addDays(day, -89)].sort()[1]; d <= day; d = addDays(d, 1)) { const from = startOf(d), to = startOf(addDays(d, 1)); days.push({ day: d, active: between(looks, 'day', from, to), fresh: between(looks, 'start', from, to) }); }
+  for (let d = [first, addDays(day, -89)].sort()[1]; d <= day; d = addDays(d, 1)) { const from = startOf(d), to = startOf(addDays(d, 1)); days.push({ day: d, active: here('day', from, to), fresh: between(looks, 'start', from, to) }); }
 
   const seen = Object.keys(visits?.days ?? {}).length ? Array.from({ length: 14 }, (_, i) => { const d = addDays(day, i - 13); return { day: d, people: visits!.days[d]?.people ?? 0 }; }) : [];
 
@@ -48,10 +50,10 @@ export function growth(looks: readonly Look[], visits: Visits | null, now: numbe
   return {
     since: looks[0]?.t ?? null, checked: last?.t ?? null,
     users: { total: sum(last, 'start'), week: between(looks, 'start', ago(6), end) },
-    active: { today: between(looks, 'day', today, end), yesterday: between(looks, 'day', ago(1), today), week: between(looks, 'week', week, end), lastWeek: between(looks, 'week', lastWeek, week), month: between(looks, 'month', month, end) },
+    active: { today: here('day', today, end), yesterday: here('day', ago(1), today), week: here('week', week, end), lastWeek: here('week', lastWeek, week), month: here('month', month, end) },
     line: looks.map((x) => ({ ts: x.t, rating: sum(x, 'start') })), days,
-    places: PLACES_COUNTED.map((p) => ({ place: p, opened: sum(last, 'open', [p]), users: sum(last, 'start', [p]), week: between(looks, 'week', week, end, [p]) })),
-    steps: { opened: sum(last, 'open'), users: sum(last, 'start'), oldEnough: between(looks, 'start', 0, ago(6)), back: sum(last, 'back') },
+    places: PLACES_COUNTED.map((p) => ({ place: p, opened: sum(last, 'open', [p]), users: sum(last, 'start', [p]), week: here('week', week, end, [p]) })),
+    steps: { opened: sum(last, 'open'), users: sum(last, 'start'), oldEnough: between(looks, 'start', 0, ago(6)), back: Math.min(sum(last, 'back'), sum(last, 'start')) },
     downloads: Object.entries(last?.d ?? {}).map(([version, x]) => ({ version, at: x.at, mac: Math.max(0, x.mac - 2 * TEST_DOWNLOADS), win: Math.max(0, x.win - TEST_DOWNLOADS) })).sort((a, b) => b.at - a.at),
     visits: { days: seen, from: [...from].map(([name, people]) => ({ name, people })).sort((a, b) => b.people - a.people) },
   };

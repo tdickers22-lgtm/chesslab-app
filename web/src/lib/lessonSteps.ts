@@ -259,7 +259,7 @@ function shapeSteps(shape: LessonShape, exercises: CourseExercise[]): LessonStep
   return [
     part('picture'), part('ideas'), ...(shape.reads?.length ? [part('reads')] : []), ...(shape.structure || shape.ahead ? [part('plans')] : []), part('change'), part('model'),
     ...exercises.map((exercise, index): ExerciseStep => ({ kind: 'exercise', key: `exercise-${index}`, index, of: exercises.length, exercise, intro: null, credit: null, asides: [] })),
-    part('playon'), ...(shape.structure || shape.mine ? [part('mine')] : []),
+    part('playon'), ...(shape.structure || shape.mine || shape.opening ? [part('mine')] : []),
     { kind: 'wrap', key: 'wrap', credit: null, asides: [] },
   ];
 }
@@ -355,7 +355,7 @@ export function coveredItems(steps: LessonStep[], outcome: Record<string, Exerci
   steps.forEach((s, i) => {
     if (!('shape' in s)) return;
     if (s.kind === 'ideas') out.push({ step: 0, label: 'The picture and the idea', detail: many(s.shape.ideas.length, 'idea') });
-    if (s.kind === 'reads') out.push({ step: i, label: 'Read it yourself', detail: `${s.shape.reads!.length} positions` });
+    if (s.kind === 'reads') out.push({ step: i, label: s.shape.opening ? 'The moves to know' : 'Read it yourself', detail: `${s.shape.reads!.length} positions` });
     if (s.kind === 'plans') out.push({ step: i, label: 'The plans', detail: `${s.shape.plans.white.length} for White, ${s.shape.plans.black.length} for Black` });
     if (s.kind === 'model') out.push({ step: i, label: 'One whole game', detail: many(s.shape.model.stops.length, 'move') + ' to find' });
   });
@@ -369,7 +369,7 @@ export function coveredItems(steps: LessonStep[], outcome: Record<string, Exerci
   }
   steps.forEach((s, i) => {
     if (s.kind === 'playon') out.push({ step: i, label: 'Play it on', detail: outcome[s.key] === 'solved' ? 'You kept the advantage' : outcome[s.key] ? 'Tried' : 'Not played yet' });
-    if (s.kind === 'mine') out.push({ step: i, label: 'Your games', detail: s.shape.structure ? 'The same pawns in your own games' : 'The same kind of game among your own' });
+    if (s.kind === 'mine') out.push({ step: i, label: 'Your games', detail: s.shape.structure ? 'The same pawns in your own games' : s.shape.opening ? 'This opening in your own games' : 'The same kind of game among your own' });
   });
   return out;
 }

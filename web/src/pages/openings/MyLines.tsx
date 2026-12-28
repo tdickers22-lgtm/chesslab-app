@@ -144,7 +144,7 @@ export default function MyLines({ color, tabs, status, again }: { color: Color; 
           )}
           {now && path.length > 0 && !rows.length && <p>None of your games went on from here.</p>}
           {now && !!now.masters?.moves.length && <p className="ui-muted">Master games here: {now.masters.moves.slice(0, 4).map((x) => `${moveName(x.san)} ${pct(x.share)}`).join(', ')}.</p>}
-          {path.length > 1 && <PawnLessons url={`/courses/of-line?color=${color}&m=${encodeURIComponent(path.join(','))}`} title="The pawns of this line"
+          {path.length > 1 && <PawnLessons url={`/courses/of-line?color=${color}&m=${encodeURIComponent(path.join(','))}`} title="Lessons for this line"
             back={{ to: `/openings?s=lines&color=${color}&m=${path.map(encodeURIComponent).join(',')}`, label: 'Back to your line' }} />}
           {path.length === 0 && view && (
             <>

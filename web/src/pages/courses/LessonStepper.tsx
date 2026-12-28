@@ -12,7 +12,7 @@ import StepCredit from './StepCredit';
 import Board from '../../components/Board';
 import StepSplit, { LessonFrame } from './StepSplit';
 import { ModelStep, PictureStep, PlansStep, ReadsStep, SaysStep } from './ShapeSteps';
-import MineStep, { AheadLine, AheadStep, MineLine } from './MineStep';
+import MineStep, { AheadLine, AheadStep, MineLine, OpeningLine, OpeningStep } from './MineStep';
 import type { Back } from './PawnLessons';
 import Wrap from './Wrap';
 import { Button, ButtonLink } from '../../ui/Button';
@@ -61,6 +61,7 @@ const KICKER: Record<LessonStep['kind'], string> = {
 function stepLabel(s: LessonStep): string {
   if (s.kind === 'exercise') return `${'why' in s.exercise ? 'Your turn' : 'Practice'} ${s.index + 1} of ${s.of}`;
   if (s.kind === 'game' && s.game) return `${s.game.white} vs ${s.game.black}`;
+  if (s.kind === 'reads' && s.shape.opening) return 'The moves to know';
   if (s.kind === 'change') return s.shape.change.title ?? KICKER.change;
   return KICKER[s.kind];
 }
@@ -218,10 +219,10 @@ export default function LessonStepper(p: LessonStepperProps) {
               {credit}
             </ExercisePlayer>
           )}
-          {shape && step.kind === 'picture' && <PictureStep key={step.key} shape={shape} title={lesson.title} seen={at < furthest || tried.has(step.key)} onTried={() => record(step.key, 'tried')} mine={shape.structure ? <MineLine courseId={p.courseId} lessonId={lesson.id} structure={shape.structure} /> : shape.mine && <AheadLine courseId={p.courseId} lessonId={lesson.id} kind={shape.mine} />} />}
+          {shape && step.kind === 'picture' && <PictureStep key={step.key} shape={shape} title={lesson.title} seen={at < furthest || tried.has(step.key)} onTried={() => record(step.key, 'tried')} mine={shape.structure ? <MineLine courseId={p.courseId} lessonId={lesson.id} structure={shape.structure} /> : shape.opening ? <OpeningLine courseId={p.courseId} lessonId={lesson.id} side={shape.side} /> : shape.mine && <AheadLine courseId={p.courseId} lessonId={lesson.id} kind={shape.mine} />} />}
           {shape && step.kind === 'ideas' && <SaysStep key={step.key} title="The idea" fen={shape.picture.fen} says={shape.ideas} side={shape.side} show={shape.picture.show} />}
           {shape && step.kind === 'plans' && <PlansStep key={step.key} shape={shape} courseId={p.courseId} lessonId={lesson.id} />}
-          {shape && step.kind === 'reads' && <ReadsStep key={step.key} reads={shape.reads!} courseId={p.courseId} lessonId={lesson.id} within={within} onTried={() => record(step.key, 'tried')} />}
+          {shape && step.kind === 'reads' && <ReadsStep key={step.key} reads={shape.reads!} moves={!!shape.opening} courseId={p.courseId} lessonId={lesson.id} within={within} onTried={() => record(step.key, 'tried')} />}
           {shape && step.kind === 'change' && <SaysStep key={step.key} title={shape.change.title ?? 'What changes it'} fen={shape.change.fen} says={shape.change.says} side={shape.side} />}
           {shape && step.kind === 'model' && lesson.games?.[0] && <ModelStep key={step.key} shape={shape} game={lesson.games.find((g) => g.id === shape.model.id) ?? lesson.games[0]} />}
           {shape && step.kind === 'playon' && (
@@ -231,6 +232,7 @@ export default function LessonStepper(p: LessonStepperProps) {
               onMoved={() => record(step.key, 'tried')} onDone={(ok) => record(step.key, ok ? 'solved' : 'tried')} />
           )}
           {shape && step.kind === 'mine' && (shape.structure ? <MineStep key={step.key} courseId={p.courseId} lessonId={lesson.id} structure={shape.structure} fallback={near} />
+            : shape.opening ? <OpeningStep key={step.key} courseId={p.courseId} lessonId={lesson.id} side={shape.side} fallback={near} />
             : <AheadStep key={step.key} courseId={p.courseId} lessonId={lesson.id} kind={shape.mine!} fallback={near} />)}
           {step.kind === 'wrap' && near && (
             <StepSplit look={near} board={<Board fen={lesson.shape?.picture.fen ?? near.fen} orientation={lesson.shape?.side ?? near.side} overlays={marksOf(lesson.shape?.picture.show)} />}>

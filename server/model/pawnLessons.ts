@@ -3,12 +3,21 @@ import { pawnsOf } from '../../shared/chess/pawnWalk';
 import type { PawnLesson } from '../../shared/lessonShape';
 import { match, type Side } from '../../shared/structures';
 import type { Course } from '../../shared/types';
+import { posKey } from '../repertoire/tree';
+import { placesOf as openingOf } from './openingLessons';
 import { standsIn } from './structures';
 
 const lessonsWithShape = (courses: readonly Course[]) => courses.filter((c) => !c.library).flatMap((c) => c.lessons.flatMap((l) => (l.shape ? [{ courseId: c.id, lesson: l, shape: l.shape }] : [])));
 type Known = ReturnType<typeof lessonsWithShape>[number];
 
 const forOwner = (k: Known) => k.shape.side === k.shape.plans.holder;
+
+function openings(known: readonly Known[], sans: readonly string[], color: Side): PawnLesson[] {
+  const about = known.filter((k) => k.shape.opening && k.shape.side === color), c = new Chess(), at = new Map<Known, number>();
+  if (!about.length) return [];
+  try { sans.slice(0, 30).forEach((san, i) => { c.move(san); const key = posKey(c.fen()); for (const k of about) if (openingOf(k.shape).has(key)) at.set(k, i + 1); }); } catch {  }
+  return [...at].sort((a, b) => b[1] - a[1]).map(([k, opening]) => say(k, { opening }));
+}
 const say = (k: Known, more: Partial<PawnLesson>): PawnLesson => ({ courseId: k.courseId, lessonId: k.lesson.id, title: k.lesson.title, about: k.shape.about, ...more });
 
 export function lessonsOfGame(courses: readonly Course[], sans: readonly string[], color: Side, max = 2): PawnLesson[] {
@@ -17,7 +26,7 @@ export function lessonsOfGame(courses: readonly Course[], sans: readonly string[
     const about = known.filter((k) => k.shape.structure === id), k = about.find((x) => forOwner(x) === (w.h === color)) ?? about[0];
     if (k) out.push({ ...say(k, {}), from: w.a, to: w.e });
   }
-  return out.sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.from - b.from).slice(0, max);
+  return [...openings(known, sans, color).slice(0, 1), ...out.sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.from - b.from).slice(0, max)];
 }
 
 const placeOf = (fen: string) => fen.split(' ').slice(0, 3).join(' ');
@@ -45,5 +54,6 @@ export function lessonsOfLine(courses: readonly Course[], sans: readonly string[
     const left = now || past ? 0 : Math.min(...into.map((w) => w.get(here.key) ?? Infinity));
     if (left < Infinity) found.push({ k, left });
   }
-  return found.sort((a, b) => a.left - b.left).slice(0, max).map(({ k, left }) => say(k, { left }));
+  const own = openings(lessonsWithShape(courses), sans, color).slice(0, 1);
+  return [...own, ...found.sort((a, b) => a.left - b.left).slice(0, max - own.length).map(({ k, left }) => say(k, { left }))];
 }

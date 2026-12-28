@@ -76,7 +76,7 @@ export function PictureStep({ shape, title, onTried, seen = false, mine, childre
       {open && <>
         {p.ask && found && <Verdict tone="right" title={`Yes, ${p.ask.squares.join(' or ')}`} />}
         <Says says={p.says} chosen={chosen} onChoose={choose} />
-        {from.length > 0 && <div className="sh-from"><p className="ui-muted">How you get these pawns</p>
+        {from.length > 0 && <div className="sh-from"><p className="ui-muted">{shape.opening ? 'The lines of this lesson' : 'How you get these pawns'}</p>
           <div className="ui-chips">{from.map((f, i) => <button key={f.name} type="button" className={`ui-chip${chosen === -1 - i ? ' selected' : ''}`} aria-pressed={chosen === -1 - i} onClick={() => way(i)}>{f.name}</button>)}</div></div>}
         {mine}
       </>}
@@ -132,16 +132,16 @@ export function PlansStep({ shape, courseId, lessonId, children }: Omit<ShapePro
   );
 }
 
-export function ReadsStep({ reads, courseId, lessonId, within, onTried }: { reads: readonly ReadSay[]; courseId: string; lessonId: string;  within: MutableRefObject<(() => boolean) | null>; onTried: () => void }) {
+export function ReadsStep({ reads, moves = false, courseId, lessonId, within, onTried }: { reads: readonly ReadSay[];  moves?: boolean; courseId: string; lessonId: string;  within: MutableRefObject<(() => boolean) | null>; onTried: () => void }) {
   const key = `reads.${lessonId}`, was = useMemo(() => kept<{ at: number; done: Record<number, boolean> }>(key), [key]);
   const [at, setAt] = useState(Math.min(was?.at ?? 0, reads.length - 1)), [done, setDone] = useState<Record<number, boolean>>(was?.done ?? {});
   useEffect(() => { keep(key, { at, done }); }, [key, at, done]);
   useEffect(() => { within.current = () => { if (at + 1 < reads.length) setAt(at + 1); return at + 1 < reads.length; }; return () => { within.current = null; }; }, [within, at, reads.length]);
   const solved = reads.filter((_, i) => done[i]).length, all = reads.every((_, i) => i in done);
-  return <Read key={at} r={reads[at]} at={at} of={reads.length} got={done[at]} left={all ? solved : null} here={{ courseId, lessonId }}
+  return <Read key={at} r={reads[at]} name={moves ? 'A move to know' : 'Read it'} at={at} of={reads.length} got={done[at]} left={all ? solved : null} here={{ courseId, lessonId }}
     onDone={(right) => { setDone((d) => ({ ...d, [at]: right })); onTried(); }} onGo={setAt} />;
 }
-function Read({ r, at, of, got, left, here, onDone, onGo }: { r: ReadSay; at: number; of: number;  got: boolean | undefined;  left: number | null; here: { courseId: string; lessonId: string }; onDone: (right: boolean) => void; onGo: (i: number) => void }) {
+function Read({ r, name, at, of, got, left, here, onDone, onGo }: { r: ReadSay; name: string; at: number; of: number;  got: boolean | undefined;  left: number | null; here: { courseId: string; lessonId: string }; onDone: (right: boolean) => void; onGo: (i: number) => void }) {
   const [side, setSide] = useState<Side>(r.side), phone = usePhone(), open = got !== undefined, [miss, setMiss] = useState<string | null>(null), tries = useRef(0);
   const first = r.says[0].show ?? null, b = useShow(r.fen, open ? first : null), [chosen, setChosen] = useState<number | null>(null);
   const reveal = (right: boolean) => { setMiss(null); b.put(first); onDone(right); };
@@ -156,7 +156,7 @@ function Read({ r, at, of, got, left, here, onDone, onGo }: { r: ReadSay; at: nu
   return (
     <StepSplit look={{ fen: b.cur.fen, side }} controls={<ShowStrip b={b} onFlip={() => setSide(other(side))} />}
       board={open ? <ShowBoard b={b} side={side} /> : <><Board fen={r.fen} orientation={side} overlays={miss ? marksOf({ squares: [[miss, 'bad']] }) : undefined} /><Squares side={side} onTap={tap} /></>}>
-      <div className="ls-kicker" ref={top}>Read it, {at + 1} of {of}</div>
+      <div className="ls-kicker" ref={top}>{name}, {at + 1} of {of}</div>
       {!open && <>
         <p className="ls-prompt">{sentence(r.ask)}</p>
         <div ref={wrong}>{miss ? <Verdict tone="wrong" title={`Not ${miss}`}><p>{moveName(r.miss.text)}</p></Verdict> : TAP(phone)}</div>
@@ -166,7 +166,7 @@ function Read({ r, at, of, got, left, here, onDone, onGo }: { r: ReadSay; at: nu
         <Verdict tone={got ? 'right' : undefined} title={`${got ? 'Yes, ' : 'It is '}${r.squares.join(' or ')}`} />
         <div ref={told}><Says says={r.says} chosen={chosen} onChoose={choose} /></div>
         {at > 0 && <div className="ls-actions"><Button variant="plain" onClick={() => onGo(at - 1)}>The one before</Button></div>}
-        {left !== null && at + 1 === of && <p>You read {left === of ? `all ${of}` : `${left} of the ${of}`} at the first look.</p>}
+        {left !== null && at + 1 === of && <p>You {name === 'Read it' ? 'read' : 'found'} {left === of ? `all ${of}` : `${left} of the ${of}`} at the first look.</p>}
         {r.lesson && <p><Link className="ls-link" to={lessonUrl(here.courseId, r.lesson)} state={{ back: { to: lessonUrl(here.courseId, here.lessonId), label: 'Back to reading' } }}>The lesson about these pawns: {moveName(r.title!)}</Link></p>}
       </>}
     </StepSplit>

@@ -52,8 +52,8 @@
     }
   },
   "content": {
-    "url": "https://github.com/tdickers22-lgtm/chesslab-app/releases/download/content-5/chesslab-content-5.tar.gz",
-    "sha256": "c2b6deae693b04de79d930867a83ce57538811381954623cdd42bdb37c0278e2"
+    "url": "https://github.com/tdickers22-lgtm/chesslab-app/releases/download/content-6/chesslab-content-6.tar.gz",
+    "sha256": "0e086bcce4874534efb39e1eb3379e9cfbfcaccd3cdd37f4aa799f2f7922220d"
   },
   "sitePuzzles": {
     "url": "https://github.com/tdickers22-lgtm/chesslab-app/releases/download/content-3/chesslab-site-puzzles-1.tar.gz",

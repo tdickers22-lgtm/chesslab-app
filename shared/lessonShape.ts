@@ -42,6 +42,8 @@ export interface LessonShape {
 
   mine?: MineKind;
 
+  opening?: string[][];
+
   side: 'white' | 'black';
 
   about: string;
@@ -70,6 +72,8 @@ export interface LessonShape {
 export interface PawnLesson {
   courseId: string; lessonId: string; title: string; about: string;
 
+  opening?: number;
+
   from?: number; to?: number;
 
   left?: number;
@@ -78,4 +82,6 @@ export type Reading =
 
   | { slug: string; page: number; why: string }
 
-  | { buy: string; chapter: string };
+  | { buy: string; chapter: string }
+
+  | { lesson: string; title: string; why: string };

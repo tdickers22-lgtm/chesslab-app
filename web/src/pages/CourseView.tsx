@@ -293,11 +293,11 @@ function Outline({ course, modules, done, nextLesson, openModule, examMeta, allD
 }) {
   usePageBar(course.title);
 
-  const pictures = course.lessons.length > 0 && course.lessons.every((l) => l.shape), [mine, setMine] = useState<{ of: number; lessons: Record<string, number> } | null>(null);
+  const pictures = course.lessons.length > 0 && course.lessons.every((l) => l.shape), [mine, setMine] = useState<{ of: number; lessons: Record<string, number>; side?: 'white' | 'black' } | null>(null);
   useEffect(() => {
     if (!pictures) return;
     let on = true;
-    api<{ of: number; lessons: Record<string, number> }>(`/courses/${course.id}/mine`).then((m) => { if (on) setMine(m); }).catch(() => {  });
+    api<{ of: number; lessons: Record<string, number>; side?: 'white' | 'black' }>(`/courses/${course.id}/mine`).then((m) => { if (on) setMine(m); }).catch(() => {  });
     return () => { on = false; };
   }, [course.id, pictures]);
   return (
@@ -328,7 +328,7 @@ function Outline({ course, modules, done, nextLesson, openModule, examMeta, allD
                   <span className={`outline-check${done.has(l.id) ? ' checked' : ''}`}>{done.has(l.id) ? 'Done' : course.lessons.indexOf(l) + 1}</span>
                   {pictures && l.shape && <PawnPicture fen={l.shape.picture.fen} side={l.shape.side} all={!l.shape.structure && !l.shape.reads?.some((r) => r.lesson)} />}
                   <span className="outline-lesson-title">{l.title}{l.shape && <small>{moveName(l.shape.about)}</small>}
-                    {!!mine?.lessons[l.id] && <small className="outline-mine">In {mine.lessons[l.id]} of your last {mine.of.toLocaleString('en-GB')} games</small>}</span>
+                    {!!mine?.lessons[l.id] && <small className="outline-mine">In {mine.lessons[l.id]} of your last {mine.of.toLocaleString('en-GB')} games{mine.side && ` with ${mine.side === 'white' ? 'White' : 'Black'}`}</small>}</span>
                   <span className="outline-lesson-meta">{l.id === nextLesson?.id ? 'Next' : `${l.exercises.length} positions`}</span>
                 </Link>
               </li>
