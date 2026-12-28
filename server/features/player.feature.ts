@@ -6,8 +6,11 @@ import { historyStatus, onHistoryMonth, runHistory, startHistory, starterLeft, s
 import { lightSync } from '../sync/light';
 import { CLIENT_NAME } from '../net/client';
 import { db } from '../db/index';
+import { SITE } from '../../shared/where';
 
 const router = express.Router();
+
+const NO_ANSWER = SITE ? 'chess.com does not answer this browser right now. Check your internet connection. If chess.com itself opens, wait a minute and try again, or use another browser.' : 'chess.com does not answer right now. Check the internet connection and try again.';
 
 const analysed = () => Number(db.prepare('SELECT COUNT(*) FROM games WHERE analyzed = 1 -- all kinds: how far the import is').pluck().get());
 const view = () => ({ app: process.env.CHESSLAB_EDITION === 'app', name: playerName(), names: playerNames(), import: historyStatus(), analysed: analysed(), starter: starterLeft() });
@@ -43,7 +46,7 @@ router.get('/look', async (req, res) => {
     res.json(found);
   } catch (err) {
     console.warn('[player] chess.com:', (err as Error).message);
-    res.status(502).json({ error: 'chess.com does not answer right now. Check the internet connection and try again.' });
+    res.status(502).json({ error: NO_ANSWER });
   }
 });
 
@@ -61,7 +64,7 @@ router.post('/', async (req, res) => {
     res.json(view());
   } catch (err) {
     console.warn('[player]', err);
-    res.status(502).json({ error: 'chess.com does not answer right now. Check the internet connection and try again.' });
+    res.status(502).json({ error: NO_ANSWER });
   }
 });
 

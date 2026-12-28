@@ -10,11 +10,15 @@ export const countFile = (place: CountPlace, e: CountEvent): string => `${place}
 export const countUrl = (place: CountPlace, e: CountEvent): string => `https://github.com/${COUNT_REPO}/releases/download/${COUNT_TAG}/${countFile(place, e)}`;
 
 const DAY = 86_400_000;
+const two = (n: number) => String(n).padStart(2, '0');
 
-export const dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
+export const dayOf = (t: number): string => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+export const addDays = (day: string, n: number): string => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
+
+export const startOf = (day: string): number => new Date(`${day}T00:00:00`).getTime();
 export const monthOf = (t: number): string => dayOf(t).slice(0, 7);
 
-export const weekOf = (t: number): string => dayOf(t - ((new Date(t).getUTCDay() + 6) % 7) * DAY);
+export const weekOf = (t: number): string => addDays(dayOf(t), -((new Date(t).getDay() + 6) % 7));
 
 export type Counted = Partial<Record<CountEvent, string>>;
 

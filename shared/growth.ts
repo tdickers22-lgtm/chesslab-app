@@ -1,6 +1,4 @@
-import { COUNT_EVENTS, PLACES_COUNTED, countFile, dayOf, weekOf, type CountEvent, type CountPlace } from './counts';
-
-const DAY = 86_400_000;
+import { COUNT_EVENTS, PLACES_COUNTED, addDays, countFile, dayOf, startOf, weekOf, type CountEvent, type CountPlace } from './counts';
 
 export interface Look { t: number; c: Record<string, number>; d?: Record<string, { at: number; mac: number; win: number }> }
 
@@ -38,21 +36,22 @@ export function between(looks: readonly Look[], e: CountEvent, from: number, to:
 }
 
 export function growth(looks: readonly Look[], visits: Visits | null, now: number): GrowthView {
-  const last = looks[looks.length - 1], today = Date.parse(dayOf(now)), week = Date.parse(weekOf(now)), month = Date.parse(`${dayOf(now).slice(0, 7)}-01`);
-  const first = looks.length ? Date.parse(dayOf(looks[0].t)) : today, days: GrowthView['days'] = [];
-  for (let d = Math.max(first, today - 89 * DAY); d <= today; d += DAY) days.push({ day: dayOf(d), active: between(looks, 'day', d, d + DAY), fresh: between(looks, 'start', d, d + DAY) });
+  const last = looks[looks.length - 1], day = dayOf(now), ago = (n: number) => startOf(addDays(day, -n)), end = startOf(addDays(day, 1));
+  const today = startOf(day), week = startOf(weekOf(now)), lastWeek = startOf(addDays(weekOf(now), -7)), month = startOf(`${day.slice(0, 7)}-01`);
+  const first = looks.length ? dayOf(looks[0].t) : day, days: GrowthView['days'] = [];
+  for (let d = [first, addDays(day, -89)].sort()[1]; d <= day; d = addDays(d, 1)) { const from = startOf(d), to = startOf(addDays(d, 1)); days.push({ day: d, active: between(looks, 'day', from, to), fresh: between(looks, 'start', from, to) }); }
 
-  const seen = Object.keys(visits?.days ?? {}).length ? Array.from({ length: 14 }, (_, i) => { const day = dayOf(now - (13 - i) * DAY); return { day, people: visits!.days[day]?.people ?? 0 }; }) : [];
+  const seen = Object.keys(visits?.days ?? {}).length ? Array.from({ length: 14 }, (_, i) => { const d = addDays(day, i - 13); return { day: d, people: visits!.days[d]?.people ?? 0 }; }) : [];
 
   const from = new Map<string, number>();
   for (const f of visits?.from ?? []) { const name = f.name.replace(/^(m|www)\./, ''); from.set(name, (from.get(name) ?? 0) + f.people); }
   return {
     since: looks[0]?.t ?? null, checked: last?.t ?? null,
-    users: { total: sum(last, 'start'), week: between(looks, 'start', today - 6 * DAY, now + DAY) },
-    active: { today: between(looks, 'day', today, now + DAY), yesterday: between(looks, 'day', today - DAY, today), week: between(looks, 'week', week, now + DAY), lastWeek: between(looks, 'week', week - 7 * DAY, week), month: between(looks, 'month', month, now + DAY) },
+    users: { total: sum(last, 'start'), week: between(looks, 'start', ago(6), end) },
+    active: { today: between(looks, 'day', today, end), yesterday: between(looks, 'day', ago(1), today), week: between(looks, 'week', week, end), lastWeek: between(looks, 'week', lastWeek, week), month: between(looks, 'month', month, end) },
     line: looks.map((x) => ({ ts: x.t, rating: sum(x, 'start') })), days,
-    places: PLACES_COUNTED.map((p) => ({ place: p, opened: sum(last, 'open', [p]), users: sum(last, 'start', [p]), week: between(looks, 'week', week, now + DAY, [p]) })),
-    steps: { opened: sum(last, 'open'), users: sum(last, 'start'), oldEnough: between(looks, 'start', 0, today - 6 * DAY), back: sum(last, 'back') },
+    places: PLACES_COUNTED.map((p) => ({ place: p, opened: sum(last, 'open', [p]), users: sum(last, 'start', [p]), week: between(looks, 'week', week, end, [p]) })),
+    steps: { opened: sum(last, 'open'), users: sum(last, 'start'), oldEnough: between(looks, 'start', 0, ago(6)), back: sum(last, 'back') },
     downloads: Object.entries(last?.d ?? {}).map(([version, x]) => ({ version, at: x.at, mac: Math.max(0, x.mac - 2 * TEST_DOWNLOADS), win: Math.max(0, x.win - TEST_DOWNLOADS) })).sort((a, b) => b.at - a.at),
     visits: { days: seen, from: [...from].map(([name, people]) => ({ name, people })).sort((a, b) => b.people - a.people) },
   };
