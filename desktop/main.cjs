@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
@@ -120,12 +120,34 @@ function byItself(set) {
   try { return JSON.parse(fs.readFileSync(PREFS, 'utf8')).byItself !== false; } catch { return true; }
 }
 let before = '', later = null, checking = false, ready = null, stuck = false;
+
+const MARK = path.join(app.getPath('userData'), 'installing');
+let handed = false;
+function putIn(again) {
+  const { autoUpdater } = require('electron-updater');
+  handed = true;
+  if (WIN) try { fs.writeFileSync(MARK, again ? 'restart' : 'close'); } catch {  }
+  autoUpdater.quitAndInstall(false, true);
+}
+function afterInstaller() {
+  if (!WIN) return 'go';
+  let how = '';
+  try { if (Date.now() - fs.statSync(MARK).mtimeMs < 15 * 60_000) how = fs.readFileSync(MARK, 'utf8'); } catch {  }
+  if (!how) return 'go';
+  if (!process.argv.includes('--updated')) {
+    const list = spawnSync('tasklist', ['/FI', 'IMAGENAME eq ChessLab-win-x64.exe', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 8000 }).stdout ?? '';
+    if (/ChessLab-win/i.test(list)) return 'wait';
+    how = '';
+  }
+  try { fs.rmSync(MARK, { force: true }); } catch {  }
+  return how === 'close' ? 'leave' : 'go';
+}
 const say = (o) => (win ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
 async function restartInto(next) {
   const a = await say({ message: `ChessLab ${next} is ready.`, detail: `It installs when you close ChessLab. ${KEEPS}`, buttons: ['Restart Now', 'When I Close It'], defaultId: 0, cancelId: 1 });
   if (a.response !== 0) return;
   await stopServer();
-  require('electron-updater').autoUpdater.quitAndInstall(false, true);
+  putIn(true);
 }
 async function checkUpdates(asked) {
   if (!app.isPackaged || checking) return;
@@ -137,7 +159,7 @@ async function checkUpdates(asked) {
     if (ready) { if (asked || later !== ready) { later = ready; await restartInto(ready); } return; }
     const auto = byItself();
     autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = !WIN;
     autoUpdater.logger = null;
     const r = await autoUpdater.checkForUpdates();
     const next = r?.updateInfo?.version;
@@ -192,9 +214,16 @@ else {
   app.on('before-quit', (e) => {
     if (stopped) return;
     e.preventDefault();
-    void stopServer().then(() => { stopped = true; app.quit(); });
+    void stopServer().then(() => { stopped = true; if (WIN && ready && !handed) putIn(false); else app.quit(); });
   });
   app.whenReady().then(async () => {
+    const how = afterInstaller();
+    if (how !== 'go') {
+      if (process.env.CHESSLAB_HIDDEN) fs.appendFileSync(LOG, `[update] ${how}\n`);
+      else if (how === 'wait') dialog.showMessageBoxSync({ message: 'ChessLab is still installing its update.', detail: 'Wait until the small window is gone, then open ChessLab again.' });
+      app.exit(0);
+      return;
+    }
     menu();
     openWindow();
     try {

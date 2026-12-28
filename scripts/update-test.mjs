@@ -2,6 +2,7 @@
  *  the new version is in place after it was closed:
  *    node scripts/update-test.mjs <program> <folder with latest.yml and the installer>
  *  The app thinks it is an old version and finds the update on this computer. */
+import { spawn, spawnSync } from 'node:child_process';
 import { _electron } from 'playwright-core';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -22,8 +23,12 @@ const url = `http://127.0.0.1:${server.address().port}`;
 const stamp = () => { try { const s = fs.statSync(program); return `${s.ino} ${s.birthtimeMs} ${s.ctimeMs}`; } catch { return ''; } };
 const old = stamp();
 
-const data = fs.mkdtempSync(path.join(os.tmpdir(), 'chesslab-update-'));
-const app = await _electron.launch({ executablePath: program, args: [], env: { ...process.env, CHESSLAB_USER_DATA: data, CHESSLAB_HIDDEN: '1' }, timeout: 90_000 });
+// the usual data folder: the installer starts the new copy without this window's settings
+const env = { ...process.env, CHESSLAB_HIDDEN: '1' };
+const data = path.join(process.env.APPDATA ?? path.join(os.homedir(), 'Library/Application Support'), 'ChessLab');
+if (fs.existsSync(path.join(data, 'data'))) { console.error('a ChessLab with data is here, this test is for a clean computer'); process.exit(1); }
+const running = (name) => (spawnSync('tasklist', ['/FI', `IMAGENAME eq ${name}`, '/NH'], { encoding: 'utf8' }).stdout ?? '').includes(name);
+const app = await _electron.launch({ executablePath: program, args: [], env, timeout: 90_000 });
 let gone = false;
 app.process().once('exit', (c) => { gone = true; say('closed', c); });
 await app.evaluate(({ app, dialog }, url) => {
@@ -43,11 +48,24 @@ await read();
 say('closing it');
 await app.evaluate(({ app }) => app.quit()).catch(() => {});
 for (let i = 0; i < 60 && !gone; i++) await new Promise((r) => setTimeout(r, 500));
-let fresh = false;
-for (let i = 0; i < 240 && !fresh; i++) { await new Promise((r) => setTimeout(r, 1000)); const s = stamp(); fresh = s !== '' && s !== old; }
-await new Promise((r) => setTimeout(r, 15_000)); // the installer writes the last files
+// somebody opens it again while the installer is at work
+await new Promise((r) => setTimeout(r, 6000));
+say('installer at work', running('ChessLab-win-x64.exe'));
+let early = 'was not there';
+if (fs.existsSync(program)) early = await new Promise((r) => { const p = spawn(program, [], { env }); p.once('error', (e) => r(e.message)); p.once('exit', (c) => r(`closed itself (${c})`)); setTimeout(() => { p.kill(); r('STAYED OPEN'); }, 20_000); });
+say('opened too early:', early);
+for (let i = 0; i < 240 && running('ChessLab-win-x64.exe'); i++) await new Promise((r) => setTimeout(r, 1000));
+say('installer done');
+await new Promise((r) => setTimeout(r, 12_000));
+const fresh = stamp() !== '' && stamp() !== old;
+const stays = !running('ChessLab.exe');
+let log2 = '';
+try { log2 = fs.readFileSync(path.join(data, 'chesslab.log'), 'utf8').split('\n').filter((l) => l.startsWith('[update]') || l.startsWith('[app]')).join(' '); } catch { /* none */ }
+say('log', log2);
 say(down ? 'ok   the update came down' : 'FAIL no update came down');
 say(gone ? 'ok   it closed' : 'FAIL it did not close');
 say(fresh ? 'ok   a new copy is in place' : 'FAIL the old copy is still there');
+say(stays ? 'ok   it stays closed' : 'FAIL it opened again by itself');
+say(/wait/.test(log2) ? 'ok   too early, it says so' : 'FAIL nothing was said about being too early');
 server.close();
-process.exit(down && gone && fresh ? 0 : 1);
+process.exit(down && gone && fresh && stays && /wait/.test(log2) ? 0 : 1);
