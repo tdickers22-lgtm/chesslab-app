@@ -30,6 +30,7 @@ function prepareData() {
   const stamp = path.join(DATA, 'content-version');
   let have = '';
   try { have = fs.readFileSync(stamp, 'utf8'); } catch {  }
+  before = have;
   if (have !== app.getVersion()) {
     for (const d of ['courses', 'course_sources', 'openings']) {
       if (fs.existsSync(path.join(SEED, d))) fs.cpSync(path.join(SEED, d), path.join(DATA, d), { recursive: true, force: true });
@@ -101,45 +102,75 @@ function openWindow() {
 
 function menu() {
   const update = { label: 'Check for Updates', click: () => checkUpdates(true) };
+  const auto = { label: 'Update Automatically', type: 'checkbox', checked: byItself(), click: (item) => byItself(item.checked) };
   const data = { label: 'Show Data Folder', click: () => shell.openPath(DATA) };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(process.platform === 'darwin' ? [{ label: 'ChessLab', submenu: [{ role: 'about' }, update, data, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : [{ label: 'ChessLab', submenu: [update, data, { type: 'separator' }, { role: 'quit' }] }]),
+    ...(process.platform === 'darwin' ? [{ label: 'ChessLab', submenu: [{ role: 'about' }, update, auto, data, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : [{ label: 'ChessLab', submenu: [update, auto, data, { type: 'separator' }, { role: 'quit' }] }]),
     { role: 'editMenu' },
     { label: 'View', submenu: [{ label: 'Back', accelerator: WIN ? 'Alt+Left' : 'Cmd+[', click: () => win?.webContents.navigationHistory.goBack() }, { role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { role: 'windowMenu' },
   ]));
 }
 
-let later = null, checking = false;
+const PREFS = path.join(app.getPath('userData'), 'updates.json');
+const RELEASES = 'https://github.com/tdickers22-lgtm/chesslab-app/releases/latest';
+const KEEPS = 'Your games, ratings and progress stay.';
+function byItself(set) {
+  if (set !== undefined) { try { fs.writeFileSync(PREFS, JSON.stringify({ byItself: set })); } catch {  } return set; }
+  try { return JSON.parse(fs.readFileSync(PREFS, 'utf8')).byItself !== false; } catch { return true; }
+}
+let before = '', later = null, checking = false, ready = null, stuck = false;
+const say = (o) => (win ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
+async function restartInto(next) {
+  const a = await say({ message: `ChessLab ${next} is ready.`, detail: `It installs when you close ChessLab. ${KEEPS}`, buttons: ['Restart Now', 'When I Close It'], defaultId: 0, cancelId: 1 });
+  if (a.response !== 0) return;
+  await stopServer();
+  require('electron-updater').autoUpdater.quitAndInstall(false, true);
+}
 async function checkUpdates(asked) {
   if (!app.isPackaged || checking) return;
   checking = true;
   let wanted = asked;
   const { autoUpdater } = require('electron-updater');
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.logger = null;
   try {
+
+    if (ready) { if (asked || later !== ready) { later = ready; await restartInto(ready); } return; }
+    const auto = byItself();
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.logger = null;
     const r = await autoUpdater.checkForUpdates();
     const next = r?.updateInfo?.version;
-    if (!next || !r.isUpdateAvailable) { if (asked) void dialog.showMessageBox({ message: 'This is the newest ChessLab.', detail: `Version ${app.getVersion()}` }); return; }
-    if (!asked && next === later) return;
-    const a = await dialog.showMessageBox({ message: `ChessLab ${next} is out.`, detail: `You have ${app.getVersion()}. Your games, ratings and progress stay.`, buttons: ['Update', 'Later'], defaultId: 0, cancelId: 1 });
-    if (a.response !== 0) { later = next; return; }
-    wanted = true;
+    if (!next || !r.isUpdateAvailable) { if (asked) void say({ message: 'This is the newest ChessLab.', detail: `Version ${app.getVersion()}` }); return; }
+    if (asked || !auto) {
+      if (!asked && next === later) return;
+      const a = await say({ message: `ChessLab ${next} is out.`, detail: `You have ${app.getVersion()}. ${KEEPS}`, buttons: ['Update', 'Later'], defaultId: 0, cancelId: 1 });
+      if (a.response !== 0) { later = next; return; }
+      wanted = true;
+    }
     autoUpdater.removeAllListeners('download-progress');
-    autoUpdater.on('download-progress', (p) => win?.setProgressBar(p.percent / 100));
+    if (wanted) autoUpdater.on('download-progress', (p) => win?.setProgressBar(p.percent / 100));
     await autoUpdater.downloadUpdate();
     win?.setProgressBar(-1);
-    await stopServer();
-    autoUpdater.quitAndInstall(false, true);
+    ready = next;
+    if (wanted) { later = next; await restartInto(next); }
   } catch (e) {
     win?.setProgressBar(-1);
-    if (wanted) void dialog.showMessageBox({ type: 'warning', message: 'The update did not work.', detail: 'Check the internet connection and try again.' });
     fs.appendFileSync(LOG, `[update] ${e?.message ?? e}\n`);
+
+    if (/read-only volume/i.test(String(e?.message))) {
+      if (asked || !stuck) void say({ type: 'warning', message: 'ChessLab cannot update itself from here.', detail: 'Close it, drag ChessLab into your Applications folder and open it there.' });
+      stuck = true;
+    } else if (wanted) void say({ type: 'warning', message: 'The update did not work.', detail: 'Check the internet connection and try again.' });
   } finally {
     checking = false;
   }
+}
+
+async function sayUpdated() {
+  if (!before || before === app.getVersion() || process.env.CHESSLAB_HIDDEN) return;
+  const a = await say({ message: `ChessLab is now ${app.getVersion()}.`, detail: 'Your games, ratings and progress are all here.', buttons: ['OK', 'What Is New'], defaultId: 0, cancelId: 0 });
+  if (a.response === 1) void shell.openExternal(RELEASES);
 }
 
 function stopServer() {
@@ -173,6 +204,7 @@ else {
     } catch (e) { failed(e.message); return; }
     if (!(await serverUp())) { failed('The server did not answer.'); return; }
     if (win) await win.loadURL(`http://127.0.0.1:${port}/${process.env.CHESSLAB_USER_DATA ? '?test=1' : ''}`);
+    void sayUpdated();
     setTimeout(() => checkUpdates(false), 20_000);
     setInterval(() => checkUpdates(false), 6 * 3600_000);
   });
